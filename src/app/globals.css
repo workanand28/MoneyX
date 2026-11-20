@@ -1,0 +1,447 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@clerk/ui/themes/shadcn.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-bricolage), var(--font-geist-sans);
+  --font-display: var(--font-bricolage), var(--font-geist-sans);
+  --color-warm: var(--warm);
+  --color-warm-ink: var(--warm-ink);
+  --color-warm-soft: var(--warm-soft);
+  --color-wash: var(--wash);
+  --color-ink: var(--ink);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  /* Stone neutrals with one signature accent: lime on deep forest. */
+  --background: #f6f5f2;
+  --foreground: #171614;
+  --card: #ffffff;
+  --card-foreground: #171614;
+  --popover: #ffffff;
+  --popover-foreground: #171614;
+  --primary: #9fe870;
+  --primary-foreground: #163300;
+  --secondary: #ecebe6;
+  --secondary-foreground: #171614;
+  --muted: #efeee9;
+  --muted-foreground: #5f5c55;
+  --accent: #eef8e4;
+  --accent-foreground: #24520a;
+  --destructive: #c4321a;
+  --border: #e4e2dc;
+  --input: #d6d3cb;
+  --ring: #3f7d14;
+  --ink: #163300;
+  /* Category segments: forest, amber, stone, lime, clay. Distinct in both themes. */
+  --chart-1: #3f7d14;
+  --chart-2: #e0802f;
+  --chart-3: #a8a29e;
+  --chart-4: #9fe870;
+  --chart-5: #b4532a;
+  /* Warm second accent, for variety next to the lime. */
+  --warm: #e0802f;
+  --warm-ink: #9a4a0f;
+  --warm-soft: #fbe9d6;
+  /* Soft section washes instead of boxes. */
+  --wash: #ecf5e1;
+  /* Dashboard chart: this cycle and last cycle. */
+  --series-1: #3f7d14;
+  --series-2: #b5b0a8;
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0c0c0b;
+  --foreground: #f2f1ed;
+  --card: #161615;
+  --card-foreground: #f2f1ed;
+  --popover: #1b1b19;
+  --popover-foreground: #f2f1ed;
+  --primary: #9fe870;
+  --primary-foreground: #163300;
+  --secondary: #222220;
+  --secondary-foreground: #f2f1ed;
+  --muted: #1f1f1d;
+  --muted-foreground: #a3a09a;
+  --accent: #1d2a14;
+  --accent-foreground: #c5f2a4;
+  --destructive: #f0715a;
+  --border: #2a2a27;
+  --input: #383834;
+  --ring: #9fe870;
+  --ink: #9fe870;
+  --chart-1: #9fe870;
+  --chart-2: #f3a566;
+  --chart-3: #6f6b64;
+  --chart-4: #3f7d14;
+  --chart-5: #e07a52;
+  --warm: #f3a566;
+  --warm-ink: #f6bb86;
+  --warm-soft: #2a1d12;
+  --wash: #15200f;
+  --series-1: #9fe870;
+  --series-2: #5c5953;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    overscroll-behavior-y: none;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply tracking-tight text-balance;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Product layer: open layout, soft washes, two accents, numbers that line up. */
+h1,
+h2 {
+  font-family: var(--font-heading);
+}
+
+h1 {
+  letter-spacing: -0.03em;
+}
+
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+select,
+textarea {
+  border-radius: calc(var(--radius) * 0.8);
+  background-color: var(--color-card);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--color-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ring) 18%, transparent);
+  outline: none;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--ink);
+}
+
+:is(button, a).bg-primary:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--color-primary) 88%, black);
+}
+
+:is(button, a):not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.text-ink {
+  color: var(--ink);
+}
+
+.bg-ink {
+  background-color: var(--ink);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-primary) 55%, transparent);
+}
+
+/* ---------- Vocabulary: reuse these on every screen ---------- */
+
+/* The hero of a page: a soft lime and amber glow, no border, no shadow. */
+.wash-hero {
+  background:
+    radial-gradient(
+      120% 90% at 0% 0%,
+      color-mix(in srgb, var(--primary) 30%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      90% 80% at 100% 100%,
+      color-mix(in srgb, var(--warm) 18%, transparent),
+      transparent 65%
+    ),
+    var(--wash);
+  border-radius: 1.75rem;
+}
+
+/* A tinted band that groups a section without enclosing it in a card. */
+.wash-lime {
+  background: var(--wash);
+  border-radius: 1.5rem;
+}
+
+.wash-warm {
+  background: var(--warm-soft);
+  border-radius: 1.5rem;
+}
+
+/* Money as the headline: display face, figures that line up. */
+.display-number {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+/* Small uppercase label above a section. */
+.section-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Full-width rows separated by hairlines. */
+.row-list > * + * {
+  border-top: 1px solid var(--border);
+}
+
+/* Short accent tick in front of a section heading. */
+.accent-tick {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--warm);
+  vertical-align: middle;
+}
+
+/* Sections rise in as the page opens. */
+@keyframes moneyx-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.enter {
+  animation: moneyx-enter 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.enter-1 {
+  animation-delay: 60ms;
+}
+
+.enter-2 {
+  animation-delay: 120ms;
+}
+
+.enter-3 {
+  animation-delay: 180ms;
+}
+
+/* A tactile press for tappable rows and buttons. */
+.pressable {
+  transition:
+    transform 120ms ease,
+    background-color 160ms ease;
+}
+
+.pressable:active {
+  transform: scale(0.985);
+}
+
+/* Translucent bars that let content glide under them. */
+.glass-bar {
+  /* Opaque enough that text scrolling beneath never competes with the bar. */
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  backdrop-filter: saturate(1.8) blur(20px);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+}
+
+/*
+ * The one statement surface of a screen: deep forest with a soft lime glow,
+ * the same in both themes, so the headline number always reads as the brand.
+ */
+.hero-ink {
+  --hero-muted: #b9d6a3;
+  --hero-strong: #9fe870;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #f4f8ef;
+  background:
+    radial-gradient(
+      120% 80% at 100% 0%,
+      rgb(159 232 112 / 0.22),
+      transparent 55%
+    ),
+    radial-gradient(
+      90% 70% at 0% 100%,
+      rgb(159 232 112 / 0.06),
+      transparent 60%
+    ),
+    linear-gradient(160deg, #1c3d08 0%, #112704 55%, #0b1c02 100%);
+  border-radius: 1.75rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    inset 0 0 0 1px rgb(255 255 255 / 0.05),
+    0 18px 40px -24px rgb(17 39 4 / 0.55);
+}
+
+.hero-ink .hero-muted {
+  color: var(--hero-muted);
+}
+
+.hero-ink .hero-strong {
+  color: var(--hero-strong);
+}
+
+/* A hairline that divides content inside the hero. */
+.hero-ink .hero-rule {
+  border-color: rgb(255 255 255 / 0.12);
+}
+
+/* A quiet circular icon well for list rows. */
+.icon-well {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.text-warm-ink {
+  color: var(--warm-ink);
+}
+
+.bg-warm {
+  background-color: var(--warm);
+}
+
+/* Brand pulse while a third-party form loads. */
+@keyframes moneyx-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.brand-pulse {
+  animation: moneyx-pulse 1.4s ease-in-out infinite;
+}
+
+/* Every primary action is a pill with weight. */
+:is(button, a, label).bg-primary {
+  border-radius: 999px;
+  font-weight: 600;
+  transition:
+    transform 120ms ease,
+    background-color 160ms ease;
+}
+
+:is(button, a, label).bg-primary:not(:disabled):active {
+  transform: scale(0.98);
+}
