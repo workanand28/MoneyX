@@ -1,0 +1,334 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  clerkUserId    String?  @unique
+  /// Kept so the move from Supabase Auth can be undone; no longer used.
+  supabaseAuthId String?  @unique
+  name           String
+  email          String   @unique
+  emailVerified  Boolean  @default(false)
+  image          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sessions            Session[]
+  accounts            Account[]
+  profile             Profile?
+  bills               Bill[]
+  groupMemberships    GroupMember[]
+  ownedGroups         Group[]                      @relation("GroupCreator")
+  goals               Goal[]
+  settlementsSent     Settlement[]                 @relation("SettlementSender")
+  settlementsReceived Settlement[]                 @relation("SettlementRecipient")
+  contributions       Contribution[]
+  shares              Share[]
+  pushSubscriptions   PushSubscription[]
+  merchantCategories  MerchantCategoryPreference[]
+  itemCategoryRules   PersonalItemCategoryRule[]
+  paidSplits          BillSplit[]                  @relation("SplitPayer")
+  extraIncomes        ExtraIncome[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Profile {
+  id                 String  @id @default(cuid())
+  userId             String  @unique
+  monthlyIncomePaise BigInt  @default(0)
+  cycleDay           Int     @default(1)
+  upiVpa             String?
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id                  String                       @id @default(cuid())
+  name                String
+  slug                String                       @unique
+  keywords            String[]
+  billItems           BillItem[]
+  splitRules          SplitRule[]
+  merchantPreferences MerchantCategoryPreference[]
+  personalItemRules   PersonalItemCategoryRule[]
+}
+
+model MerchantCategoryPreference {
+  id          String    @id @default(cuid())
+  userId      String
+  merchantKey String
+  categoryId  String?
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, merchantKey])
+}
+
+model PersonalItemCategoryRule {
+  id         String    @id @default(cuid())
+  userId     String
+  itemKey    String
+  categoryId String?
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, itemKey])
+}
+
+model Bill {
+  id            String       @id @default(cuid())
+  clientId      String
+  userId        String
+  merchant      String
+  billDate      DateTime
+  source        String
+  totalPaise    BigInt
+  ocrConfidence Float?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items         BillItem[]
+  charges       BillCharge[]
+  split         BillSplit?
+  shares        Share[]
+
+  @@unique([userId, clientId])
+  @@index([userId, billDate])
+}
+
+model BillItem {
+  id             String    @id @default(cuid())
+  billId         String
+  name           String
+  qty            Int       @default(1)
+  unitPricePaise BigInt
+  amountPaise    BigInt
+  categoryId     String?
+  bill           Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  category       Category? @relation(fields: [categoryId], references: [id])
+}
+
+model BillCharge {
+  id          String @id @default(cuid())
+  billId      String
+  kind        String
+  amountPaise BigInt
+  bill        Bill   @relation(fields: [billId], references: [id], onDelete: Cascade)
+}
+
+model Group {
+  id          String        @id @default(cuid())
+  clientId    String
+  createdById String
+  name        String
+  type        String
+  members     GroupMember[]
+  rules       SplitRule[]
+  settlements Settlement[]
+  createdAt   DateTime      @default(now())
+  createdBy   User          @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  billSplits  BillSplit[]
+
+  @@unique([createdById, clientId])
+  @@index([createdById])
+}
+
+model GroupMember {
+  id         String      @id @default(cuid())
+  groupId    String
+  userId     String
+  group      Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  splitRules SplitRule[]
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model SplitRule {
+  id         String      @id @default(cuid())
+  groupId    String
+  categoryId String?
+  memberId   String
+  mode       String
+  ratio      Int         @default(100)
+  group      Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  category   Category?   @relation(fields: [categoryId], references: [id])
+  member     GroupMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, categoryId, memberId, mode])
+}
+
+model BillSplit {
+  id        String   @id @default(cuid())
+  groupId   String
+  billId    String   @unique
+  payerId   String
+  mode      String
+  createdAt DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  bill      Bill     @relation(fields: [billId], references: [id], onDelete: Cascade)
+  payer     User     @relation("SplitPayer", fields: [payerId], references: [id], onDelete: Cascade)
+  shares    Share[]
+
+  @@index([groupId, createdAt])
+}
+
+model Share {
+  id         String     @id @default(cuid())
+  billId     String
+  userId     String
+  sharePaise BigInt
+  splitId    String?
+  bill       Bill       @relation(fields: [billId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  split      BillSplit? @relation(fields: [splitId], references: [id], onDelete: Cascade)
+
+  @@unique([billId, userId])
+}
+
+model Settlement {
+  id                   String    @id @default(cuid())
+  clientId             String
+  groupId              String?
+  userId               String
+  toUserId             String
+  amountPaise          BigInt
+  recipientVpa         String?
+  status               String    @default("pending")
+  senderConfirmedAt    DateTime?
+  recipientConfirmedAt DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  user                 User      @relation("SettlementSender", fields: [userId], references: [id], onDelete: Cascade)
+  recipient            User      @relation("SettlementRecipient", fields: [toUserId], references: [id], onDelete: Cascade)
+  group                Group?    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([groupId, status])
+  @@index([toUserId])
+}
+
+model Goal {
+  id                  String         @id @default(cuid())
+  clientId            String
+  userId              String
+  name                String
+  targetPaise         BigInt
+  targetDate          DateTime?
+  targetMonths        Int?
+  priority            Int            @default(1)
+  alreadySavedPaise   BigInt         @default(0)
+  selectedOptionId    String?
+  plannedMonthlyPaise BigInt?
+  plannedPocketPaise  BigInt?
+  plannedExtraPaise   BigInt?
+  plannedMonths       Int?
+  plannedStartedAt    DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions       Contribution[]
+
+  @@unique([userId, clientId])
+  @@index([userId, priority])
+}
+
+model ExtraIncome {
+  id          String   @id @default(cuid())
+  clientId    String
+  userId      String
+  description String
+  amountPaise BigInt
+  receivedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([userId, receivedAt])
+}
+
+model Contribution {
+  id            String   @id @default(cuid())
+  clientId      String
+  userId        String
+  goalId        String
+  amountPaise   BigInt
+  contributedAt DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal          Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([goalId, contributedAt])
+}
+
+model RateLimit {
+  key         String
+  windowStart DateTime
+  count       Int
+
+  @@id([key, windowStart])
+  @@index([windowStart])
+}
+
+model PushSubscription {
+  id       String @id @default(cuid())
+  userId   String
+  endpoint String @unique
+  p256dh   String
+  auth     String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
