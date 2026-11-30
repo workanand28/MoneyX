@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: moneyx
+          POSTGRES_USER: moneyx
+          POSTGRES_PASSWORD: moneyx
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U moneyx"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://moneyx:moneyx@localhost:5432/moneyx
+      DIRECT_URL: postgresql://moneyx:moneyx@localhost:5432/moneyx
+      E2E_DATABASE_URL: postgresql://moneyx:moneyx@localhost:5432/moneyx
+      TEST_DATABASE_URL: postgresql://moneyx:moneyx@localhost:5432/moneyx
+      INVITE_TOKEN_SECRET: ci-only-secret-do-not-use-outside-ci-32chars
+      # Placeholders for a Clerk application that does not exist.
+      CLERK_SECRET_KEY: sk_live_ci_not_a_real_key
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuZTJlLmludmFsaWQk
+      NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm audit --audit-level high
+      - run: pnpm lint
+      - run: pnpm type-check
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm db:seed
+      - run: pnpm test:coverage
+      - run: pnpm exec playwright install --with-deps chromium webkit firefox
+      - run: pnpm test:e2e
+      - run: pnpm build:pwa
+      - run: pnpm test:lighthouse
