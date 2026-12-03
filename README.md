@@ -1,277 +1,200 @@
+<div align="center">
+
+<img src="public/icon-192.png" alt="MoneyX logo" width="72" height="72" />
+
 # MoneyX
 
-MoneyX is a Next.js PWA for personal and shared expense tracking, bill splitting, savings planning, and month-end summaries.
+**Spend clearly. Split fairly. Save on purpose.**
 
-## Local setup with Clerk and Supabase
+Bills, shared expenses and savings goals in one place, built for how money actually moves
+between friends and flatmates in India.
 
-1. Install Node.js 22 and pnpm, then create a Supabase development project.
-2. Copy `.env.example` to `.env`. In the Supabase dashboard, copy the Transaction
-   Pooler URI to `DATABASE_URL` (port `6543`, with `pgbouncer=true`) and the Session
-   Pooler URI to `DIRECT_URL` (port `5432`). These URLs contain your database
-   password; keep `.env` private.
-3. Sign in to the Clerk CLI, link this project to its Clerk application, and write the
-   development keys to `.env.local`:
+[**Open the live app →**](https://money-x-five.vercel.app)
 
-   ```bash
-   pnpm dlx clerk@latest auth login
-   pnpm dlx clerk@latest link
-   pnpm dlx clerk@latest env pull
-   ```
+![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
+![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-Postgres-2d3748?logo=prisma)
+![PWA](https://img.shields.io/badge/PWA-works_offline-5a0fc8?logo=pwa)
 
-   `CLERK_SECRET_KEY` must stay on the server.
-4. Set `INVITE_TOKEN_SECRET` in `.env` to a random string of at least 32 characters;
-   it signs group invite links.
-5. Install dependencies:
+</div>
 
-   ```bash
-   pnpm install
-   ```
+<p align="center">
+  <img src="docs/screenshots/landing.png" alt="Landing page" width="200" />
+  <img src="docs/screenshots/home.png" alt="Home overview with this cycle's spend" width="200" />
+  <img src="docs/screenshots/insights.png" alt="Insights: personal inflation" width="200" />
+  <img src="docs/screenshots/home-dark.png" alt="Home in dark mode" width="200" />
+</p>
 
-6. Generate Prisma and apply migrations to the Supabase project:
+## Why MoneyX
 
-   ```bash
-   pnpm db:generate
-   pnpm exec prisma migrate deploy
-   pnpm db:seed
-   ```
+Most expense apps either track your own spending or split bills with friends. MoneyX
+does both, and works out what you **actually** spent: your share of every bill, not
+the full bill you happened to pay. On top of that it reads your bills to tell you
+things no bank statement can, such as how fast the prices of the things *you* buy are
+rising.
 
-The seed is repeatable and creates the English/Hinglish categories, a demo user
-(`demo@moneyx.app`), their profile, and a PS5 goal. The demo user is seed data, not a
-Clerk login.
+## Features
 
-Clerk handles sign-up, sign-in and sign-out (`/sign-in`, `/sign-up`); Supabase is only the
-Postgres database, reached through Prisma. The first signed-in request creates the
-MoneyX `User` row, or links an existing one when Clerk has verified the same email, so
-app data always belongs to MoneyX's own user ID. Which sign-in methods are offered is
-set in the Clerk dashboard. `src/proxy.ts` sends signed-out visitors to sign in and back;
-every page and API route also checks the session itself through `src/lib/auth.ts`.
+### Bills without typing
+- **Scan a bill with your camera.** OCR runs **on your phone** (Tesseract.js), so the
+  photo never leaves the device. It also works offline.
+- Merchant, date, items, taxes and total are read into a draft you can correct. GSTINs
+  are validated, and you're warned if the items don't add up to the total.
+- **Categories suggest themselves** from English and Hinglish keywords and remember
+  your corrections per item and per merchant.
+- Possible duplicate bills are caught before they're saved.
 
-Clerk session tokens last about a minute and cannot be renewed offline, so requests that
-follow a reconnect, such as the outbox sync, renew the token first. The service worker
-keeps a copy of Clerk's code for cold starts in airplane mode and never stores its API
-responses.
+### Split fairly with flatmates
+- Groups for flats, trips and friends, joined through signed invite links.
+- Split **equally, by item, by shares or by percentage**. Tax, service charges and
+  discounts are shared out in proportion to what each person ordered.
+- **Rules for real life:** leave Rohan out of Alcohol, or split Housing 40/30/30.
+- Every share is exact to the paisa, and the payer absorbs rounding.
+- **Settle up over UPI** with a prefilled payment link. A payment only counts once
+  **both** people confirm it.
 
-Supabase exposes the `public` schema over its REST API, so every table must have row
-level security. The migrations enable it on all current tables; a migration that adds a
-table must also run `ALTER TABLE "NewTable" ENABLE ROW LEVEL SECURITY;`.
+### Insights only your bills can give
+- **Your personal inflation rate:** the price change of the exact items you buy
+  again and again, weighted by how much you spend on each.
+- **Repeat-charge radar:** finds subscriptions and regular spends, flags price rises
+  and charges that stopped, and reminds you the day before a renewal.
+- **GST paid:** how much GST you paid this financial year, by month, category and
+  rate.
 
-For a local PostgreSQL alternative, run `docker compose up -d postgres` and set both
-database URLs to `postgresql://moneyx:moneyx-local@localhost:5432/moneyx`.
+### Save with a plan
+- Goals by target date or monthly amount, with priorities and a progress ring.
+- **Safe to spend per day**, after what your goals need from this month's income.
+- **Can I afford this?** shows how a purchase would delay each goal, and which
+  categories to trim to catch up.
+- Educational FD, RD, T-bill and bond examples matched to each goal's timeline,
+  with sources and rate dates.
 
-## Deploy previews with Vercel and Supabase
+### Month-end summary
+- True Spend by category, top bills, the change from last cycle, who owes whom, and
+  a suggested split of your surplus across goals.
+- **Download or share it as a PDF.**
+- A swipeable **Wrapped** story of the cycle.
+- Billing cycles start on your chosen pay day and use Indian time (IST).
 
-`vercel.json` runs the PWA build with Webpack, which is required for the Serwist worker.
-Import the Git repository into Vercel and connect the repository so pushes and pull
-requests on non-production branches receive [Preview deployments](https://vercel.com/docs/deployments/environments)
-automatically.
-Enable Vercel's system environment variables so Preview deployments can use
-`VERCEL_URL`.
+### Works like a native app
+- **Installable PWA that works offline.** Bills and contributions made in airplane
+  mode wait in an outbox and sync when you're back, without ever saving twice.
+- Push reminders for the end of a cycle, planned goal contributions, money you owe
+  and upcoming renewals.
+- Light and dark themes, and an Android app wrapper (TWA).
 
-Create a Supabase Postgres project for Production and a separate project for Preview
-deployments. Follow the [Supabase Prisma connection guide](https://supabase.com/docs/guides/database/prisma)
-for the current connection-string format. In Vercel, configure these environment
-variables separately for each environment:
+<p align="center">
+  <img src="docs/screenshots/bills.png" alt="Bills: capture a bill and search saved bills" width="240" />
+  <img src="docs/screenshots/summary.png" alt="Month-end summary" width="240" />
+  <img src="docs/screenshots/landing-dark.png" alt="Landing page in dark mode" width="240" />
+</p>
 
-- `DATABASE_URL`: Supabase Transaction pooler URL (port `6543`) for app traffic; include
-  `pgbouncer=true`.
-- `DIRECT_URL`: Supabase Session pooler URL (port `5432`) for Prisma migrations. Use
-  Supabase's direct connection URL instead if the deployment environment supports it.
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`: the keys of a Clerk
-  production instance for Production, and of its development instance for Preview.
-- `CLERK_JWT_KEY` (optional): the instance's JWT public key, to verify sessions without
-  a network call.
-- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`: configure Web Push
-  reminders. Keep the private key server-side.
-- `CRON_SECRET`: protect the scheduled reminder endpoint. Add `APP_URL` and
-  `CRON_SECRET` as GitHub Actions secrets for the daily workflow.
+## Tech stack
 
-Google sign-in in a Clerk production instance needs your own Google OAuth credentials.
-Apply schema migrations to each Supabase project using
-`pnpm exec prisma migrate deploy` with that project's `DIRECT_URL` available. Never use
-the Production database for Preview deployments or commit database URLs and secrets.
+| Area | Built with |
+| --- | --- |
+| App | Next.js 16 (App Router, Cache Components), React 19, TypeScript (strict) |
+| UI | Tailwind CSS 4, shadcn/ui, Lucide icons, Recharts |
+| Data | PostgreSQL on Supabase, Prisma 6 with the `pg` driver adapter, Zod validation |
+| Auth | Clerk |
+| Offline | Serwist service worker, Dexie (IndexedDB) outbox |
+| On-device OCR | Tesseract.js, served and cached by the app itself |
+| Other | `@react-pdf/renderer` for PDFs, Web Push for reminders |
+| Testing | Vitest (unit, property and API tests), Playwright (journeys and accessibility), Lighthouse CI |
+| Hosting | Vercel (Singapore region, next to the database) |
 
-## PWA install and offline shell
+### Built to be correct
+- **Money is never a float.** Every amount is stored and calculated as integer paise.
+- **Your data is yours.** Every API route checks ownership, and an authorization
+  test matrix fails CI if a new route isn't covered. Row-level security is on for
+  every table.
+- **Safe under load.** Writes use serializable transactions, retries and syncs are
+  idempotent by client ID, bill creation is rate-limited, and database connections
+  are pooled for serverless. A load test script is included (`pnpm load:test`).
+- **Strict security headers:** Content Security Policy, HSTS and frame blocking on
+  every response.
 
-The production build registers the Serwist worker, precaches the app assets, icons, and
-`/offline` fallback. Install MoneyX from the landing page or Home screen where the
-browser supports the install prompt. On iPhone and iPad Safari, use Share → Add to Home
-Screen. The service worker is intentionally disabled during development.
+## Getting started
 
-Bills and goal contributions created without a connection are saved in a Dexie
-outbox with stable client IDs, and a bill's photo moves to its server ID once it has
-synced. The app flushes the outbox when it opens, returns to the foreground or comes
-back online; browsers with Background Sync also retry while it is closed. Changes that
-are still waiting are listed at the top of every screen, and one the server refuses can
-be retried or discarded there.
-
-`POST /api/sync` takes up to 100 `{ clientId, op, payload }` operations (`bill.create`,
-`bill.update`, `contribution.create`) and answers each one separately as `saved`,
-`duplicate`, `stale`, `rejected` or `retry`. Sending a batch again never applies it
-twice, derived values such as shares and saved totals are always recomputed on the
-server, and an offline edit applies only when its `updatedAt` is newer than the server
-copy.
-
-The service worker keeps a copy of Home, Bills, Goals and Summary so the installed app
-opens in airplane mode. Those copies are private to the device and are removed on
-sign-out. They show the data as of the last time the app was opened online.
-
-## Bill photo capture
-
-The Bills screen accepts a photo from the camera or gallery. Large images are resized
-to a maximum 1600 px long edge in the browser; the resized preview stays in page memory
-and is not uploaded or persisted. A separate grayscale, contrast-stretched, Otsu-
-thresholded PNG is prepared locally for OCR; the original color preview is retained.
-Tesseract.js loads only when OCR is first requested and reuses one English worker.
-The worker, WASM core variants, and English model are served from `public/tesseract`
-and precached by the production service worker, so bill text recognition also works
-offline. The photo and recognized text remain in page memory.
-A pure parser in `src/lib/ocr/parse.ts` converts recognized lines into a bill draft
-with merchant, date, items, charges, total, and GSTIN validation; monetary values
-remain integer paise. The review screen lets you edit, add, or remove items, assign
-categories, and adjust the bill total. It shows Tesseract's confidence score and warns
-until items and charges are within ₹1 of that total. The review draft stays in page
-memory until saved. Saving posts the validated bill data to `/api/bills`; the photo
-is stored locally in IndexedDB (Dexie) keyed by the saved bill ID and is never sent
-to the server. Categories are suggested from English and Hinglish keywords. A
-user-specific item rule takes precedence over that merchant's last manually chosen
-category, which takes precedence over keyword matching. Manual category changes
-save both the item rule and merchant memory through the authenticated
-`/api/categorization` endpoint. A possible duplicate with the same merchant, total,
-and date prompts for confirmation (`409 DUPLICATE_BILL`). Reusing a `clientId` returns
-`409 CLIENT_ID_CONFLICT` with the existing bill ID so the client can recover safely
-from a retry. The bill detail API checks ownership and denies access to another user's bill.
-Saved bills are grouped using Asia/Kolkata cycle dates (cycle day 31 clamps to the
-month's final day) and can be searched by merchant or filtered by item category.
-
-## Groups and bill splitting
-
-The Groups screen supports flat, trip, and friends groups, reusable seven-day
-signed invite links, joining, and leaving. Group members can add category rules
-to exclude someone (for example, Rohan from Alcohol) or assign fixed ratio
-weights (for example, Housing at 40/30/30). The seeded categories include
-Housing and Alcohol.
-
-The bill owner can split a saved bill with group members equally, by item, by
-shares, or by percentage. Tax, service charges, and discounts are allocated by
-each member's item subtotal. The authenticated split API recalculates shares
-from the stored bill and group rules, stores paise-accurate shares, and rejects
-invalid allocations or a bill whose stored items and charges do not match its
-total. When the payer is eligible for an allocation, they receive all rounding
-remainder; if category rules exclude the payer, the remainder is distributed
-among eligible members using largest remainder. Group membership and category rules are
-available at `/api/groups`, `/api/groups/[groupId]/members/me`, and
-`/api/groups/[groupId]/rules`; invites use
-`/api/groups/[groupId]/invite` and `/api/groups/join`, and bill splits use
-`/api/groups/[groupId]/split`. Group balances are available at
-`/api/groups/[groupId]/balances`; settlement requests and confirmations use
-`/api/groups/[groupId]/settlements` and
-`/api/groups/[groupId]/settlements/[settlementId]/confirm`. Save the current
-user's receiving UPI ID at `/api/me/upi-vpa`.
-
-Group balances net what each member paid against their `Share` rows and produce
-suggested transfers by matching the largest debtor with the largest creditor.
-Members can save a UPI ID on the Groups screen; payment links encode the exact
-amount in rupees and paise. A payment remains pending until both the sender and
-recipient confirm it. Pending payments do not change balances, and members
-cannot leave a group with an outstanding balance or an unconfirmed payment.
-The Summary screen's True Spend totals are calculated from each member's
-`Share` rows rather than the full bills they happened to pay. The summary and
-dashboard use the same Asia/Kolkata cycle boundaries (`src/lib/cycle.ts`) as the Bills
-screen, whose per-cycle True Spend includes your share of bills others paid, so the
-two always agree. They show spend by category, top five bills, change against the
-previous cycle, what you owe and are owed, goal progress, days remaining, and a
-suggested split of the surplus by goal priority and deadline, less what was already
-saved to goals this cycle. "Safe to spend per day" sets aside what the chosen goal
-plans take from income. Because shares are stored per bill, a split bill's share is
-divided between categories in proportion to the whole bill's items.
-
-`GET /api/summary?cycle=2026-11` returns a cycle's summary as JSON and
-`GET /api/summary/pdf?cycle=2026-11` as a PDF; the Summary screen can step through past
-cycles and download or share the PDF. The PDF embeds Noto Sans (`assets/fonts`, OFL)
-because the standard PDF fonts have no ₹ sign.
-
-Turn on phone reminders from Home to receive cycle-end, planned goal contribution,
-and group debt notifications. The daily GitHub Actions workflow calls the
-protected `/api/cron/reminders` endpoint at 09:00 IST. Run `pnpm vapid:generate`, set
-the VAPID variables and `CRON_SECRET` on the server, and add `APP_URL` and
-`CRON_SECRET` as GitHub Actions secrets before enabling it. Expired subscriptions are
-removed, and signing out unsubscribes the device.
-
-## Goals and savings planner
-
-The Goals screen uses the monthly income and cycle day saved during onboarding.
-It supports one-off income entries, goal creation and editing by target date or
-duration, priority, initial savings, and logged contributions. Contributions
-update the goal's saved amount transactionally and are idempotent by client ID.
-The planner uses integer paise and returns the documented PS5 example: for a
-₹69,990 target, ₹5,000 monthly income, and six months, it calculates ₹11,665
-required per month and shows the hit-date, hybrid, save-80%, and save-60% options.
-The selected option is stored with the goal, and its progress is shown in a
-progress ring. The planner also estimates how a purchase delays each goal and
-suggests category trims from the user's bill shares to help close a savings
-tracking gap. Extra income is recorded separately and is not automatically
-allocated across goals.
-
-Each goal also shows date- and minimum-amount-matched FD, RD, Treasury bill,
-bond, and savings-account examples from `data/rates.json`. Interest is estimated
-with integer paise arithmetic; recommendations link to their sources and show
-their as-of date, risk, liquidity, and stale-rate warning. These are educational
-estimates only; MoneyX does not offer or execute investments. Run
-Month-only source dates display as month and year, with freshness measured from the
-recorded month-end. Run `pnpm rates:check` to fail when any seeded rate is more than
-60 days old.
-
-The OCR runtime uses Tesseract.js and Tesseract.js Core under Apache-2.0; their
-licenses are copied into `public/tesseract` during setup/build. The English model is
-from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) and its license
-is included beside the model.
-
-## Start the app
+**Prerequisites:** Node.js 22, pnpm, a PostgreSQL database (Supabase, or Docker for
+local use) and a Clerk application.
 
 ```bash
-pnpm dev
+git clone https://github.com/workanand28/MoneyX.git
+cd MoneyX
+pnpm install
+
+cp .env.example .env               # then fill in the values below
+pnpm db:generate
+pnpm exec prisma migrate deploy
+pnpm db:seed                       # categories and a sample user
+pnpm db:seed:demo                  # optional: a demo account with six months of bills
+
+pnpm dev                           # http://localhost:3000
 ```
 
-## Commands
+To run Postgres locally instead of Supabase, start it with `docker compose up -d postgres`
+and set both database URLs to `postgresql://moneyx:moneyx-local@localhost:5432/moneyx`.
 
-- `pnpm dev` - start the development server
-- `pnpm build:pwa` - create a PWA production build
-- `pnpm lint` - lint the repository
-- `pnpm type-check` - run strict TypeScript checks
-- `pnpm test` - run Vitest unit, property, API, and real OCR image integration tests.
-  Tests that need real Postgres are skipped unless `TEST_DATABASE_URL` points at a local,
-  migrated database
-- `pnpm test:coverage` - run the tests with the coverage thresholds CI enforces
-- `pnpm test:e2e` - build the PWA and run Playwright journeys on port 3100 (`E2E_PORT`). Uses a local
-  database (`E2E_DATABASE_URL`, default: the Docker Compose one) and session tokens signed
-  with a key made for the run, so it never touches your database or Clerk application
-- `pnpm test:smoke` - check a live site (`SMOKE_URL`); see [docs/deploy.md](docs/deploy.md)
-- `pnpm test:lighthouse` - check performance and accessibility of the last
-  `pnpm build:pwa` (needs Chrome)
-- `pnpm rates:check` - fail when a seeded investment rate is older than 60 days
-- `pnpm vapid:generate` - create a VAPID key pair for push reminders
-- `pnpm db:migrate` - create and apply Prisma migrations
-- `pnpm db:seed` - seed categories and a sample user
-- `pnpm db:seed:demo` - create or reset the public demo account: a PS5 goal, a flat group
-  and 30 bills
+### Environment variables
 
-## Security
+| Variable | What it's for |
+| --- | --- |
+| `DATABASE_URL` | Postgres for app traffic (Supabase transaction pooler, port 6543) |
+| `DIRECT_URL` | Postgres for migrations (Supabase session pooler, port 5432) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk sign-in |
+| `INVITE_TOKEN_SECRET` | Signs group invite links (32+ random characters) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Push reminders (`pnpm vapid:generate`) |
+| `CRON_SECRET` | Protects the daily reminders endpoint |
 
-Every response carries a Content Security Policy and related headers
-(`src/lib/security-headers.ts`). Creating bills is limited to 200 per user in ten minutes,
-counted in Postgres (`src/lib/rate-limit.ts`), online and through sync; Clerk limits
-sign-in attempts. `src/app/api/authz.matrix.test.ts` calls every API route as the owner,
-another user and a signed-out visitor, and fails when a new route is not in it.
+Never commit `.env` or `.env.local`. They're already in `.gitignore`.
 
-Deploying is described in [docs/deploy.md](docs/deploy.md), and known limits in
-[docs/known-issues.md](docs/known-issues.md).
+## Scripts
 
-## Architecture
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Start the development server |
+| `pnpm build:pwa` | Production build with the service worker |
+| `pnpm lint` / `pnpm type-check` | ESLint and strict TypeScript checks |
+| `pnpm test` | Unit, property, API and OCR tests (Vitest) |
+| `pnpm test:e2e` | Playwright journeys against a local build and database |
+| `pnpm test:smoke` | Check a live deployment (`SMOKE_URL=...`) |
+| `pnpm load:test` | Load test a local production build with many virtual users |
+| `pnpm db:seed:demo` | Create or reset the demo account |
 
-- `src/app` contains App Router pages and API routes.
-- `src/components` contains reusable UI components.
-- `src/lib` contains shared money, auth, database, OCR, categorization, split, and planner logic.
-- `prisma` contains the database schema and seed script.
-- `e2e` contains browser journeys.
+## Project structure
 
-Money values are stored and calculated as integer paise; the UI formats paise for display.
+```text
+src/
+  app/          pages and API routes (App Router)
+    (app)/      signed-in screens: home, bills, groups, goals, insights, summary, wrapped
+    api/        REST endpoints, all session- and ownership-checked
+  components/   UI components
+  lib/          money, cycles, OCR, splitting, planner, insights, sync, push
+prisma/         schema, migrations and seed scripts
+e2e/            Playwright journeys
+docs/           deployment guide, technical notes, known issues
+android/        Android TWA wrapper
+```
+
+## Deployment
+
+MoneyX is deployed on Vercel. Every push to `main` deploys to production. Database
+migrations, Clerk production setup and the reminders cron are covered in
+[docs/deploy.md](docs/deploy.md).
+
+## More documentation
+
+- [Technical notes](docs/technical-notes.md): how OCR, offline sync, splitting, the
+  planner and the security model work.
+- [Deployment guide](docs/deploy.md)
+- [Known issues](docs/known-issues.md)
+
+## Author
+
+Built by **Anand Raj** · [@workanand28](https://github.com/workanand28)
+
+> Investment figures in MoneyX are educational estimates. MoneyX does not offer or
+> execute investments.
