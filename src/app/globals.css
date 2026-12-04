@@ -450,3 +450,31 @@ html[data-splash-seen] .app-splash {
 :is(button, a, label).bg-primary:not(:disabled):active {
   transform: scale(0.98);
 }
+
+/* A short burst over a goal's card when its target is reached. */
+@keyframes moneyx-confetti {
+  from {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(160px) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.confetti span {
+  position: absolute;
+  top: -12px;
+  width: 6px;
+  height: 10px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: moneyx-confetti 1.6s cubic-bezier(0.3, 0.6, 0.6, 1) forwards;
+}

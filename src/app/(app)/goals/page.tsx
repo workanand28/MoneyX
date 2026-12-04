@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { SIGN_IN_PATH } from "@/lib/auth-paths";
 import { trackGoal } from "@/lib/planner/portfolio";
 import { aggregateCategorySpending } from "@/lib/planner/spending";
+import { findHabits } from "@/lib/planner/tips";
 import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -56,6 +57,7 @@ export default async function GoalsPage() {
           select: {
             items: {
               select: {
+                name: true,
                 amountPaise: true,
                 category: { select: { name: true } },
               },
@@ -76,9 +78,22 @@ export default async function GoalsPage() {
     })),
   );
 
+  const habits = findHabits(
+    shares.map(({ sharePaise, bill }) => ({
+      sharePaise,
+      items: bill.items.map(({ name, amountPaise, category }) => ({
+        name,
+        amountPaise,
+        categoryName: category?.name ?? null,
+      })),
+    })),
+  ).slice(0, 10);
+
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-      <h1 className="enter text-3xl font-bold sm:text-4xl">Goals and savings planner</h1>
+      <h1 className="enter text-3xl font-bold sm:text-4xl">
+        Goals and savings planner
+      </h1>
       <GoalsDashboard
         initialGoals={goals.map((goal) => {
           const tracking = trackGoal(goal, profile.cycleDay, now);
@@ -112,6 +127,11 @@ export default async function GoalsPage() {
             amountPaise: amountPaise.toString(),
           }),
         )}
+        habits={habits.map(({ name, times, totalPaise }) => ({
+          name,
+          times,
+          totalPaise: totalPaise.toString(),
+        }))}
         monthlyIncomePaise={profile.monthlyIncomePaise.toString()}
         cycleDay={profile.cycleDay}
         userId={session.user.id}

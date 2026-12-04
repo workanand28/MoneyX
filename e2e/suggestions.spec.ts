@@ -20,6 +20,8 @@ test("PS5 suggestions rank the FD ladder and explain the ineligible T-bill", asy
   const suggestions = page.getByRole("region", {
     name: "PS5 investment education",
   });
+  // Folded away on the goal's card until asked for.
+  await page.getByText("Where to keep this money").click();
   await expect(suggestions).toBeVisible();
   const cards = suggestions.getByRole("listitem");
   const fdLadder = cards.filter({ hasText: "FD ladder" });

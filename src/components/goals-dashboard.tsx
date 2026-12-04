@@ -3,8 +3,17 @@
 import { Amount } from "@/components/amount";
 import { randomId } from "@/lib/random-id";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import {
+  Bike,
+  Gamepad2,
+  GraduationCap,
+  Laptop,
+  Plane,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { formatRupees, parseRupees } from "@/lib/money";
 import { getGoalMonthsRemaining, type SavingsAllocation } from "@/lib/planner";
 import { isRateStale } from "@/lib/instruments";
@@ -12,10 +21,12 @@ import {
   allocateGoals,
   calculateGoalDelays,
   goalMonthsRemaining,
+  monthlySavingForGoal,
   recommendInstruments,
   type PlannableGoal,
 } from "@/lib/planner/portfolio";
 import { suggestCategoryTrims } from "@/lib/planner/spending";
+import { suggestSavingsTips } from "@/lib/planner/tips";
 import {
   enqueueContribution,
   registerBackgroundSync,
@@ -26,6 +37,8 @@ import {
   type PlannerSimulationResponse,
 } from "@/lib/planner/schema";
 import { EmptyState } from "./empty-state";
+import { GoalCelebration } from "./goal-celebration";
+import { SavingsTips } from "./savings-tips";
 
 type GoalView = {
   id: string;
@@ -57,6 +70,12 @@ type CategorySpendView = {
   amountPaise: string;
 };
 
+type HabitView = {
+  name: string;
+  times: number;
+  totalPaise: string;
+};
+
 type SavingsOption = {
   id: "hit-date" | "hybrid" | "save-80" | "save-60";
   fromPocketPaise: string;
@@ -85,6 +104,20 @@ const emptyGoalForm: GoalForm = {
   months: "6",
   targetDate: "",
 };
+
+/** Common goals, to start one in a tap: they fill the name and a deadline. */
+const goalTemplates = [
+  { name: "New phone", Icon: Smartphone, months: 6 },
+  { name: "Laptop", Icon: Laptop, months: 12 },
+  { name: "Gaming console", Icon: Gamepad2, months: 6 },
+  { name: "Trip", Icon: Plane, months: 4 },
+  { name: "Bike", Icon: Bike, months: 12 },
+  { name: "Emergency fund", Icon: ShieldCheck, months: 12 },
+  { name: "Course fees", Icon: GraduationCap, months: 6 },
+] as const;
+
+/** One-tap amounts to log on a goal's card. */
+const quickAmounts = [10_000n, 50_000n, 100_000n];
 
 const optionNames: Record<SavingsOption["id"], string> = {
   "hit-date": "Hit the target date",
@@ -143,6 +176,30 @@ function toPlannableGoal(goal: GoalView): PlannableGoal {
   };
 }
 
+/** What the goal being typed needs each month, or null until it is valid. */
+function previewGoal(form: GoalForm) {
+  try {
+    const targetPaise = BigInt(rupeesToPaise(form.targetAmount));
+    const savedPaise = BigInt(rupeesToPaise(form.savedAmount || "0"));
+    const months =
+      form.schedule === "months"
+        ? Number(form.months)
+        : form.targetDate
+          ? monthsForDate(form.targetDate)
+          : Number.NaN;
+    if (targetPaise <= 0n || !Number.isSafeInteger(months) || months < 1) {
+      return null;
+    }
+    const remainingPaise =
+      targetPaise > savedPaise ? targetPaise - savedPaise : 0n;
+    const monthlyPaise =
+      (remainingPaise + BigInt(months) - 1n) / BigInt(months);
+    return { months, remainingPaise, monthlyPaise };
+  } catch {
+    return null;
+  }
+}
+
 function toSaveRatio(percent: string) {
   const ratio = Number(percent) / 100;
   return Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
@@ -181,6 +238,7 @@ export function GoalsDashboard({
   initialGoals,
   initialIncomes,
   categorySpending,
+  habits,
   monthlyIncomePaise,
   cycleDay,
   userId,
@@ -188,6 +246,7 @@ export function GoalsDashboard({
   initialGoals: GoalView[];
   initialIncomes: IncomeView[];
   categorySpending: CategorySpendView[];
+  habits: HabitView[];
   monthlyIncomePaise: string;
   cycleDay: number;
   userId: string;
@@ -217,6 +276,10 @@ export function GoalsDashboard({
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  const [celebratingGoalId, setCelebratingGoalId] = useState<string | null>(
+    null,
+  );
+  const targetAmountRef = useRef<HTMLInputElement>(null);
   const plannableGoals = initialGoals.map(toPlannableGoal);
   const portfolio = allocateGoals({
     monthlyIncomePaise: BigInt(monthlyIncomePaise),
@@ -242,6 +305,37 @@ export function GoalsDashboard({
     })),
     savingsGapPaise,
   );
+  // Tips are for the first goal still being saved for, by priority.
+  const focusGoal =
+    initialGoals.find(
+      ({ alreadySavedPaise, targetPaise }) =>
+        BigInt(alreadySavedPaise) < BigInt(targetPaise),
+    ) ?? null;
+  const savingsTips = focusGoal
+    ? suggestSavingsTips({
+        habits: habits.map(({ name, times, totalPaise }) => ({
+          name,
+          times,
+          totalPaise: BigInt(totalPaise),
+        })),
+        remainingPaise:
+          BigInt(focusGoal.targetPaise) - BigInt(focusGoal.alreadySavedPaise),
+        monthlySavingPaise: monthlySavingForGoal(
+          toPlannableGoal(focusGoal),
+          portfolio,
+        ),
+      })
+    : [];
+  const goalPreview = previewGoal(goalForm);
+  // What the savings budget has left once the other goals take their share.
+  const freeBudgetPaise = (() => {
+    const free = portfolio.allocations.reduce(
+      (left, { goalId, monthlyAllocatedPaise }) =>
+        goalId === editingGoalId ? left : left - monthlyAllocatedPaise,
+      portfolio.monthlyBudgetPaise,
+    );
+    return free > 0n ? free : 0n;
+  })();
 
   function updateGoalForm(changes: Partial<GoalForm>) {
     setGoalForm((current) => ({ ...current, ...changes }));
@@ -483,55 +577,75 @@ export function GoalsDashboard({
     }
   }
 
-  async function addContribution(
-    event: FormEvent<HTMLFormElement>,
-    goalId: string,
-  ) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
+  /** Logs savings toward a goal; true once it is recorded or queued. */
+  async function recordContribution(
+    goal: GoalView,
+    amountPaise: bigint,
+  ): Promise<boolean> {
     setPending(true);
     setFormError("");
+    setNotice("");
     const payload = {
       clientId: randomId(),
-      amountPaise: rupeesToPaise(String(form.get("amount") ?? "")),
+      amountPaise: amountPaise.toString(),
     };
+    async function saveOffline() {
+      await enqueueContribution(goal.id, payload, userId);
+      await registerBackgroundSync();
+      setNotice("Contribution saved offline; sync is pending.");
+      return true;
+    }
     try {
-      if (!navigator.onLine) {
-        await enqueueContribution(goalId, payload, userId);
-        await registerBackgroundSync();
-        formElement.reset();
-        setNotice("Contribution saved offline; sync is pending.");
-        return;
-      }
+      if (!navigator.onLine) return await saveOffline();
       let response: Response;
       try {
         await refreshSessionToken();
-        response = await fetch(`/api/goals/${goalId}/contributions`, {
+        response = await fetch(`/api/goals/${goal.id}/contributions`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
       } catch {
-        await enqueueContribution(goalId, payload, userId);
-        await registerBackgroundSync();
-        formElement.reset();
-        setNotice("Contribution saved offline; sync is pending.");
-        return;
+        return await saveOffline();
       }
       const body = await readJson(response);
       if (!response.ok)
         throw new Error(getErrorMessage(body, "Could not record savings."));
-      formElement.reset();
-      setNotice("Contribution recorded.");
+      const targetPaise = BigInt(goal.targetPaise);
+      const savedPaise = BigInt(goal.alreadySavedPaise);
+      if (savedPaise < targetPaise && savedPaise + amountPaise >= targetPaise) {
+        setCelebratingGoalId(goal.id);
+      }
+      setNotice(`${formatRupees(amountPaise)} added to ${goal.name}.`);
       router.refresh();
+      return true;
     } catch (cause) {
       setFormError(
         cause instanceof Error ? cause.message : "Could not record savings.",
       );
+      return false;
     } finally {
       setPending(false);
     }
+  }
+
+  async function addContribution(
+    event: FormEvent<HTMLFormElement>,
+    goal: GoalView,
+  ) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    let amountPaise: bigint;
+    try {
+      amountPaise = BigInt(
+        rupeesToPaise(String(new FormData(formElement).get("amount") ?? "")),
+      );
+      if (amountPaise <= 0n) throw new Error();
+    } catch {
+      setFormError("Enter the amount you saved, like 500.");
+      return;
+    }
+    if (await recordContribution(goal, amountPaise)) formElement.reset();
   }
 
   async function deleteGoal(goalId: string) {
@@ -601,11 +715,19 @@ export function GoalsDashboard({
           ) : null}
         </div>
         {initialGoals.length ? (
-          <ul className="row-list">
+          <ul className="mt-4 space-y-4">
             {initialGoals.map((goal) => {
               const target = BigInt(goal.targetPaise);
               const saved = BigInt(goal.alreadySavedPaise);
+              const remainingPaise = target > saved ? target - saved : 0n;
+              const funded = remainingPaise === 0n;
               const plannableGoal = toPlannableGoal(goal);
+              const monthsLeft = Math.max(
+                1,
+                goalMonthsRemaining(plannableGoal, referenceNow),
+              );
+              const onTrackMonthlyPaise =
+                (remainingPaise + BigInt(monthsLeft) - 1n) / BigInt(monthsLeft);
               const recommendations = recommendInstruments(
                 plannableGoal,
                 portfolio,
@@ -616,7 +738,16 @@ export function GoalsDashboard({
                 Number(target > 0n ? (saved * 10_000n) / target : 0n) / 100,
               );
               return (
-                <li className="py-6" key={goal.id}>
+                <li
+                  className="rounded-2xl border bg-card p-5 shadow-sm"
+                  key={goal.id}
+                >
+                  {celebratingGoalId === goal.id ? (
+                    <GoalCelebration
+                      name={goal.name}
+                      onClose={() => setCelebratingGoalId(null)}
+                    />
+                  ) : null}
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div
@@ -626,7 +757,7 @@ export function GoalsDashboard({
                       >
                         <svg
                           aria-hidden="true"
-                          className="size-14"
+                          className="size-16"
                           viewBox="0 0 44 44"
                         >
                           <circle
@@ -650,7 +781,7 @@ export function GoalsDashboard({
                             strokeDasharray={`${progress} 100`}
                             strokeLinecap="round"
                             strokeWidth="4"
-                            className="text-ink"
+                            className="text-ink transition-[stroke-dasharray] duration-700"
                             transform="rotate(-90 22 22)"
                           />
                           <text
@@ -676,9 +807,7 @@ export function GoalsDashboard({
                           saved of {formatRupees(target)}
                         </p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
-                          Priority {goal.priority} ·{" "}
-                          {goalMonthsRemaining(plannableGoal, referenceNow)}{" "}
-                          months left
+                          Priority {goal.priority} · {monthsLeft} months left
                         </p>
                       </div>
                     </div>
@@ -700,6 +829,28 @@ export function GoalsDashboard({
                       </button>
                     </div>
                   </div>
+
+                  {funded ? null : (
+                    <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-muted/60 p-3 text-sm">
+                      <div>
+                        <dt className="text-xs text-muted-foreground">
+                          Left to save
+                        </dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums">
+                          {formatRupees(remainingPaise)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">
+                          To stay on track
+                        </dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums">
+                          {formatRupees(onTrackMonthlyPaise)} a month
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+
                   <p
                     className={`mt-3 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
                       goal.monthlyStatus === "behind"
@@ -728,112 +879,142 @@ export function GoalsDashboard({
                         : ""}
                     </p>
                   ) : null}
-                  <section
-                    className="mt-4"
-                    aria-label={`${goal.name} investment education`}
-                  >
-                    <h4 className="font-medium">Instrument suggestions</h4>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Estimates use the displayed rates and your planned monthly
-                      savings. Confirm terms with the provider before acting.
-                    </p>
-                    <ul className="row-list mt-3">
-                      {recommendations.map((recommendation) => {
-                        const stale = isRateStale(recommendation.asOf);
-                        return (
-                          <li className="py-3 text-sm" key={recommendation.id}>
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <span className="text-xs text-muted-foreground">
-                                  {instrumentTypeLabels[recommendation.type]}
-                                  {recommendation.rank
-                                    ? ` · #${recommendation.rank}`
-                                    : " · Not eligible"}
-                                </span>
-                                <h5 className="font-medium">
-                                  {recommendation.name}
-                                </h5>
-                              </div>
-                            </div>
-                            <p className="mt-2 text-xs text-muted-foreground">
-                              <span className="font-medium">Why this:</span>{" "}
-                              {recommendation.reason}
-                            </p>
-                            <p className="mt-2">
-                              Expected interest:{" "}
-                              {recommendation.expectedInterestPaise === null
-                                ? recommendation.eligible
-                                  ? "Not available"
-                                  : "Not estimated (ineligible)"
-                                : formatRupees(
-                                    recommendation.expectedInterestPaise,
-                                  )}
-                            </p>
-                            <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                              <span className="rounded-full bg-wash px-2.5 py-1 text-ink">
-                                Risk: {recommendation.risk}
-                              </span>
-                              <span className="rounded-full bg-wash px-2.5 py-1 text-ink">
-                                Liquidity: {recommendation.liquidity}
-                              </span>
-                            </div>
-                            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                              <span>
-                                As of{" "}
-                                {formatAsOfDate(
-                                  recommendation.asOf,
-                                  recommendation.asOfPrecision,
-                                )}
-                              </span>
-                              {stale ? (
-                                <span className="rounded-full bg-amber-100 dark:bg-amber-950/60 px-2 py-1 text-amber-900 dark:text-amber-300">
-                                  Rate may be outdated
-                                </span>
-                              ) : null}
-                            </p>
-                            <a
-                              className="mt-2 inline-block text-xs underline"
-                              href={recommendation.sourceUrl}
-                              rel="noreferrer"
-                              target="_blank"
+
+                  {funded ? null : (
+                    <div className="mt-4 space-y-2">
+                      <div
+                        aria-label={`Quick add to ${goal.name}`}
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                      >
+                        {quickAmounts.map((amountPaise) => (
+                          <button
+                            aria-label={`Add ${formatRupees(amountPaise)} to ${goal.name}`}
+                            className="pressable rounded-full border px-3 py-1.5 text-sm font-medium tabular-nums hover:bg-secondary disabled:opacity-50"
+                            disabled={pending}
+                            key={amountPaise.toString()}
+                            onClick={() =>
+                              void recordContribution(goal, amountPaise)
+                            }
+                            type="button"
+                          >
+                            +{formatRupees(amountPaise)}
+                          </button>
+                        ))}
+                      </div>
+                      <form
+                        className="flex flex-wrap gap-2"
+                        onSubmit={(event) => void addContribution(event, goal)}
+                      >
+                        <label
+                          className="sr-only"
+                          htmlFor={`contribution-${goal.id}`}
+                        >
+                          Contribution amount in rupees
+                        </label>
+                        <input
+                          className="w-40 rounded-lg border px-3 py-2 text-sm"
+                          id={`contribution-${goal.id}`}
+                          inputMode="decimal"
+                          name="amount"
+                          placeholder="Other amount (₹)"
+                          required
+                        />
+                        <button
+                          className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
+                          disabled={pending}
+                          type="submit"
+                        >
+                          Log savings
+                        </button>
+                      </form>
+                    </div>
+                  )}
+
+                  <details className="group mt-4 border-t pt-3">
+                    <summary className="text-sm font-medium">
+                      Where to keep this money
+                    </summary>
+                    <section
+                      className="mt-3"
+                      aria-label={`${goal.name} investment education`}
+                    >
+                      <p className="text-xs text-muted-foreground">
+                        Estimates use the displayed rates and your planned
+                        monthly savings. Confirm terms with the provider before
+                        acting.
+                      </p>
+                      <ul className="row-list mt-3">
+                        {recommendations.map((recommendation) => {
+                          const stale = isRateStale(recommendation.asOf);
+                          return (
+                            <li
+                              className="py-3 text-sm"
+                              key={recommendation.id}
                             >
-                              Source: {recommendation.provider}
-                            </a>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <p className="mt-3 text-xs font-medium text-muted-foreground">
-                      Education only, not investment advice. MoneyX does not
-                      offer or execute investments.
-                    </p>
-                  </section>
-                  <form
-                    className="mt-3 flex flex-wrap gap-2"
-                    onSubmit={(event) => void addContribution(event, goal.id)}
-                  >
-                    <label
-                      className="sr-only"
-                      htmlFor={`contribution-${goal.id}`}
-                    >
-                      Contribution amount in rupees
-                    </label>
-                    <input
-                      className="w-40 rounded-lg border px-3 py-2 text-sm"
-                      id={`contribution-${goal.id}`}
-                      inputMode="decimal"
-                      name="amount"
-                      placeholder="Amount (₹)"
-                      required
-                    />
-                    <button
-                      className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
-                      disabled={pending}
-                      type="submit"
-                    >
-                      Log savings
-                    </button>
-                  </form>
+                              <span className="text-xs text-muted-foreground">
+                                {instrumentTypeLabels[recommendation.type]}
+                                {recommendation.rank
+                                  ? ` · #${recommendation.rank}`
+                                  : " · Not eligible"}
+                              </span>
+                              <h4 className="font-medium">
+                                {recommendation.name}
+                              </h4>
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                <span className="font-medium">Why this:</span>{" "}
+                                {recommendation.reason}
+                              </p>
+                              <p className="mt-2">
+                                Expected interest:{" "}
+                                {recommendation.expectedInterestPaise === null
+                                  ? recommendation.eligible
+                                    ? "Not available"
+                                    : "Not estimated (ineligible)"
+                                  : formatRupees(
+                                      recommendation.expectedInterestPaise,
+                                    )}
+                              </p>
+                              <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                                <span className="rounded-full bg-wash px-2.5 py-1 text-ink">
+                                  Risk: {recommendation.risk}
+                                </span>
+                                <span className="rounded-full bg-wash px-2.5 py-1 text-ink">
+                                  Liquidity: {recommendation.liquidity}
+                                </span>
+                              </div>
+                              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <span>
+                                  As of{" "}
+                                  {formatAsOfDate(
+                                    recommendation.asOf,
+                                    recommendation.asOfPrecision,
+                                  )}
+                                </span>
+                                {stale ? (
+                                  <span className="rounded-full bg-amber-100 dark:bg-amber-950/60 px-2 py-1 text-amber-900 dark:text-amber-300">
+                                    Rate may be outdated
+                                  </span>
+                                ) : null}
+                              </p>
+                              <a
+                                className="mt-2 inline-block text-xs underline"
+                                href={recommendation.sourceUrl}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                Source: {recommendation.provider}
+                              </a>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <p className="mt-3 text-xs font-medium text-muted-foreground">
+                        Education only, not investment advice. MoneyX does not
+                        offer or execute investments.
+                      </p>
+                    </section>
+                  </details>
                 </li>
               );
             })}
@@ -909,6 +1090,38 @@ export function GoalsDashboard({
         <h2 className="text-xl font-semibold">
           {editingGoalId ? "Edit goal" : "Create a savings goal"}
         </h2>
+        {editingGoalId ? null : (
+          <div className="mt-3">
+            <p className="text-sm text-muted-foreground">
+              Start from a common goal, or name your own.
+            </p>
+            <div
+              aria-label="Goal ideas"
+              className="mt-2 flex flex-wrap gap-2"
+              role="group"
+            >
+              {goalTemplates.map(({ name, Icon, months }) => (
+                <button
+                  aria-pressed={goalForm.name === name}
+                  className="pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium hover:bg-secondary aria-pressed:border-ink aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                  key={name}
+                  onClick={() => {
+                    updateGoalForm({
+                      name,
+                      schedule: "months",
+                      months: String(months),
+                    });
+                    targetAmountRef.current?.focus();
+                  }}
+                  type="button"
+                >
+                  <Icon aria-hidden="true" size={16} />
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={saveGoal}>
           <label className="text-sm font-medium">
             Goal name
@@ -934,6 +1147,8 @@ export function GoalsDashboard({
                   targetAmount: event.currentTarget.value,
                 })
               }
+              placeholder="e.g. 25000"
+              ref={targetAmountRef}
               required
               value={goalForm.targetAmount}
             />
@@ -950,48 +1165,6 @@ export function GoalsDashboard({
               }
               required
               value={goalForm.savedAmount}
-            />
-          </label>
-          <label className="text-sm font-medium">
-            Priority
-            <input
-              className="mt-1.5 block w-full rounded-xl border px-3.5 py-2.5 font-normal"
-              max="100"
-              min="1"
-              onChange={(event) =>
-                updateGoalForm({
-                  priority: event.currentTarget.value,
-                })
-              }
-              required
-              type="number"
-              value={goalForm.priority}
-            />
-          </label>
-          <label className="text-sm font-medium">
-            Maximum pocket-money saving (%)
-            <input
-              className="mt-1.5 block w-full rounded-xl border px-3.5 py-2.5 font-normal"
-              max="100"
-              min="0"
-              onChange={(event) => setMaxSavePercent(event.currentTarget.value)}
-              required
-              type="number"
-              value={maxSavePercent}
-            />
-          </label>
-          <label className="text-sm font-medium">
-            Optional annual interest (%)
-            <input
-              className="mt-1.5 block w-full rounded-xl border px-3.5 py-2.5 font-normal"
-              max="10000"
-              min="0"
-              onChange={(event) =>
-                setAnnualInterestPercent(event.currentTarget.value)
-              }
-              step="0.01"
-              type="number"
-              value={annualInterestPercent}
             />
           </label>
           <label className="text-sm font-medium">
@@ -1043,6 +1216,80 @@ export function GoalsDashboard({
               />
             </label>
           )}
+          <p
+            aria-live="polite"
+            className="rounded-xl bg-muted/60 p-3 text-sm sm:col-span-2"
+          >
+            {goalPreview === null ? (
+              <span className="text-muted-foreground">
+                Enter an amount and a deadline to see what it takes each month.
+              </span>
+            ) : goalPreview.remainingPaise === 0n ? (
+              "You've already saved enough for this."
+            ) : (
+              <>
+                <span className="font-semibold">
+                  That&apos;s {formatRupees(goalPreview.monthlyPaise)} a month
+                </span>{" "}
+                for {goalPreview.months}{" "}
+                {goalPreview.months === 1 ? "month" : "months"}.{" "}
+                <span className="text-muted-foreground">
+                  {goalPreview.monthlyPaise <= freeBudgetPaise
+                    ? `It fits: your savings budget has ${formatRupees(freeBudgetPaise)} a month free.`
+                    : `Your savings budget has ${formatRupees(freeBudgetPaise)} a month free, so the plan will show ways to close the gap.`}
+                </span>
+              </>
+            )}
+          </p>
+          <details className="sm:col-span-2">
+            <summary className="text-sm font-medium">More options</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium">
+                Priority
+                <input
+                  className="mt-1.5 block w-full rounded-xl border px-3.5 py-2.5 font-normal"
+                  max="100"
+                  min="1"
+                  onChange={(event) =>
+                    updateGoalForm({
+                      priority: event.currentTarget.value,
+                    })
+                  }
+                  required
+                  type="number"
+                  value={goalForm.priority}
+                />
+              </label>
+              <label className="text-sm font-medium">
+                Maximum pocket-money saving (%)
+                <input
+                  className="mt-1.5 block w-full rounded-xl border px-3.5 py-2.5 font-normal"
+                  max="100"
+                  min="0"
+                  onChange={(event) =>
+                    setMaxSavePercent(event.currentTarget.value)
+                  }
+                  required
+                  type="number"
+                  value={maxSavePercent}
+                />
+              </label>
+              <label className="text-sm font-medium">
+                Optional annual interest (%)
+                <input
+                  className="mt-1.5 block w-full rounded-xl border px-3.5 py-2.5 font-normal"
+                  max="10000"
+                  min="0"
+                  onChange={(event) =>
+                    setAnnualInterestPercent(event.currentTarget.value)
+                  }
+                  step="0.01"
+                  type="number"
+                  value={annualInterestPercent}
+                />
+              </label>
+            </div>
+          </details>
           {editingGoalId ? (
             <button
               className="py-2 text-sm font-medium underline decoration-warm decoration-2 underline-offset-4 hover:decoration-foreground sm:col-span-2"
@@ -1174,44 +1421,51 @@ export function GoalsDashboard({
       </section>
 
       <section className="enter border-t border-border/70 pt-8">
-        <h2 className="text-xl font-semibold">Spending nudge</h2>
+        <h2 className="text-xl font-semibold">Savings tips</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your goal tracker is behind by {formatRupees(savingsGapPaise)} this
-          cycle. Suggestions use your bill shares from the last 30 days, split
-          across their categorized items.
+          {focusGoal
+            ? `Small cuts to what you bought more than once in the last 30 days, and how much sooner they get you to ${focusGoal.name}.`
+            : "Small cuts to what you buy often, and how much sooner they reach a goal."}
         </p>
-        {savingsGapPaise === 0n ? (
-          <p className="mt-3 border-l-2 border-ink pl-3 text-sm text-ink">
-            Your goals are on track; no category trim is needed.
-          </p>
-        ) : categoryTrimSuggestion.trims.length ? (
-          <ul className="mt-3 divide-y border-y text-sm">
-            {categoryTrimSuggestion.trims.map((trim) => (
-              <li
-                className="flex justify-between gap-3 py-3"
-                key={trim.categoryName}
+        <SavingsTips goalName={focusGoal?.name ?? null} tips={savingsTips} />
+        {savingsGapPaise > 0n ? (
+          <div className="mt-6">
+            <h3 className="font-semibold">Catch up this cycle</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your goals are behind by {formatRupees(savingsGapPaise)} this
+              cycle. Trimming these categories, from your bill shares in the
+              last 30 days, would cover it.
+            </p>
+            {categoryTrimSuggestion.trims.length ? (
+              <ul className="mt-3 divide-y border-y text-sm">
+                {categoryTrimSuggestion.trims.map((trim) => (
+                  <li
+                    className="flex justify-between gap-3 py-3"
+                    key={trim.categoryName}
+                  >
+                    <span>Trim {trim.categoryName}</span>
+                    <span className="font-medium">
+                      {formatRupees(trim.amountPaise)} this cycle
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No categorized spending is available to suggest a trim.
+              </p>
+            )}
+            {categoryTrimSuggestion.remainingGapPaise > 0n ? (
+              <p
+                className="mt-3 border-l-2 border-warm pl-3 text-sm text-warm-ink"
+                role="status"
               >
-                <span>Trim {trim.categoryName}</span>
-                <span className="font-medium">
-                  {formatRupees(trim.amountPaise)} this cycle
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-3 text-sm text-muted-foreground">
-            No categorized spending is available to suggest a trim.
-          </p>
-        )}
-        {categoryTrimSuggestion.remainingGapPaise > 0n ? (
-          <p
-            className="mt-3 border-l-2 border-warm pl-3 text-sm text-warm-ink"
-            role="status"
-          >
-            The available categorized spending does not cover the full gap;
-            {` ${formatRupees(categoryTrimSuggestion.remainingGapPaise)} `}
-            remains.
-          </p>
+                The available categorized spending does not cover the full gap;
+                {` ${formatRupees(categoryTrimSuggestion.remainingGapPaise)} `}
+                remains.
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </section>
 
