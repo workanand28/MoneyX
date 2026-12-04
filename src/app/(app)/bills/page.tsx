@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 import { BillCapture } from "@/components/bill-capture";
 import { BillList, type SavedBillListItem } from "@/components/bill-list";
+import { CategoryManager } from "@/components/category-manager";
 import type { BillReviewCategory } from "@/components/bill-review";
 import { auth } from "@/lib/auth";
 import { SIGN_IN_PATH } from "@/lib/auth-paths";
 import { billSelect, serializeBill } from "@/lib/bills/serialize";
 import type { CategorizationMemory } from "@/lib/categorize";
-import { loadCategories } from "@/lib/categories";
+import { loadUserCategories } from "@/lib/categories";
+import { buildExpenseHistory } from "@/lib/expense-suggestions";
 import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -20,7 +22,7 @@ async function BillPageContent() {
   const userId = session.user.id;
   const [categories, bills, profile, merchantPreferences, itemCategoryRules] =
     await Promise.all([
-      loadCategories(),
+      loadUserCategories(userId),
       prisma.bill.findMany({
         // Bills a group member split with you also count toward your spend.
         where: { OR: [{ userId }, { shares: { some: { userId } } }] },
@@ -54,6 +56,17 @@ async function BillPageContent() {
       paidBy: ownerId === userId ? null : user.name,
     }),
   );
+  // Suggestions for "What was it for?", from what this user entered: a group
+  // mate's bill names were typed by them.
+  const expenseHistory = buildExpenseHistory(
+    bills
+      .filter((bill) => bill.userId === userId)
+      .map((bill) => ({
+        merchant: bill.merchant,
+        billDate: bill.billDate.toISOString().slice(0, 10),
+        items: bill.items,
+      })),
+  );
   const categoryOptions: BillReviewCategory[] = categories;
   const categorizationMemory: CategorizationMemory = {
     merchantCategories: Object.fromEntries(
@@ -72,8 +85,10 @@ async function BillPageContent() {
       <BillCapture
         categories={categoryOptions}
         categorizationMemory={categorizationMemory}
+        expenseHistory={expenseHistory}
         userId={userId}
       />
+      <CategoryManager categories={categoryOptions} />
       <BillList
         bills={savedBills}
         categories={categoryOptions}

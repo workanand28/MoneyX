@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { billSaveSchema, type BillSaveInput } from "./bills/schema";
+import { areCategoriesUsable } from "./categories";
 import { prisma } from "./prisma";
 import {
   offlineBillEditSchema,
@@ -28,11 +29,13 @@ function isPrismaError(cause: unknown, code: string) {
   );
 }
 
-async function hasMissingCategory(items: BillSaveInput["items"]) {
-  const ids = [...new Set(items.flatMap(({ categoryId }) => categoryId ?? []))];
-  if (!ids.length) return false;
-  const found = await prisma.category.count({ where: { id: { in: ids } } });
-  return found !== ids.length;
+/** A category that is gone, or is another user's own. */
+async function hasMissingCategory(
+  userId: string,
+  items: BillSaveInput["items"],
+) {
+  const ids = items.flatMap(({ categoryId }) => categoryId ?? []);
+  return !(await areCategoriesUsable(userId, ids));
 }
 
 const missingCategory = rejected(
@@ -79,7 +82,7 @@ async function createBill(
     });
   const existing = await findExisting();
   if (existing) return { status: "duplicate", id: existing.id };
-  if (await hasMissingCategory(input.items)) return missingCategory;
+  if (await hasMissingCategory(userId, input.items)) return missingCategory;
 
   const totalPaise = BigInt(input.totalPaise);
   try {
@@ -174,7 +177,7 @@ async function updateBill(
   const parsed = offlineBillEditSchema.safeParse(payload);
   if (!parsed.success) return invalid(parsed.error, "Invalid bill edit.");
   const { billId, changes } = parsed.data;
-  if (changes.items && (await hasMissingCategory(changes.items))) {
+  if (changes.items && (await hasMissingCategory(userId, changes.items))) {
     return missingCategory;
   }
   // A device clock that runs fast must not block later edits from elsewhere.

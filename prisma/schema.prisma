@@ -37,6 +37,7 @@ model User {
   itemCategoryRules   PersonalItemCategoryRule[]
   paidSplits          BillSplit[]                  @relation("SplitPayer")
   extraIncomes        ExtraIncome[]
+  categories          Category[]
 }
 
 model Session {
@@ -95,6 +96,8 @@ model Profile {
 
 model Category {
   id                  String                       @id @default(cuid())
+  /// Null for the built-in categories everyone has; set for one user's own.
+  userId              String?
   name                String
   slug                String                       @unique
   keywords            String[]
@@ -102,6 +105,9 @@ model Category {
   splitRules          SplitRule[]
   merchantPreferences MerchantCategoryPreference[]
   personalItemRules   PersonalItemCategoryRule[]
+  user                User?                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model MerchantCategoryPreference {

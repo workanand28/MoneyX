@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getFieldErrors } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
+import { usableCategories } from "@/lib/categories";
 import { saveGroupRulesSchema } from "@/lib/groups/schema";
 import { prisma } from "@/lib/prisma";
 
@@ -73,6 +74,7 @@ export async function PUT(
             ...new Set(parsed.data.rules.map(({ categoryId }) => categoryId)),
           ],
         },
+        ...usableCategories(session.user.id),
       },
       select: { id: true },
     }),

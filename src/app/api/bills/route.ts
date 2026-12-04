@@ -7,6 +7,7 @@ import {
   validationError,
 } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
+import { areCategoriesUsable } from "@/lib/categories";
 import { getCycleBounds } from "@/lib/cycle";
 import { billListQuerySchema, billSaveSchema } from "@/lib/bills/schema";
 import { billSelect, serializeBill } from "@/lib/bills/serialize";
@@ -148,22 +149,16 @@ export async function POST(request: Request) {
       ),
     ),
   ];
-  if (categoryIds.length) {
-    const categories = await prisma.category.findMany({
-      where: { id: { in: categoryIds } },
-      select: { id: true },
-    });
-    if (categories.length !== categoryIds.length) {
-      return NextResponse.json(
-        {
-          error: {
-            code: "INVALID_CATEGORY",
-            message: "One or more selected categories no longer exist.",
-          },
+  if (!(await areCategoriesUsable(session.user.id, categoryIds))) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "INVALID_CATEGORY",
+          message: "One or more selected categories no longer exist.",
         },
-        { status: 422 },
-      );
-    }
+      },
+      { status: 422 },
+    );
   }
 
   const billDate = new Date(`${input.billDate}T00:00:00.000Z`);

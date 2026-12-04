@@ -133,6 +133,14 @@ async function createWorld() {
       amountPaise: 100n,
     },
   });
+  const customCategory = await prisma.category.create({
+    data: {
+      userId: owner!.id,
+      name: marker,
+      slug: `custom-${randomUUID()}`,
+      keywords: [],
+    },
+  });
   const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
   await prisma.pushSubscription.create({
     data: { userId: owner!.id, endpoint, p256dh: "a", auth: "b" },
@@ -147,6 +155,7 @@ async function createWorld() {
     splitBill,
     goal,
     income,
+    customCategory,
     endpoint,
   };
 }
@@ -239,6 +248,20 @@ const rows: (Omit<Row, "params"> & {
   { method: "GET", path: "summary", owner: 200, other: 200 },
   { method: "GET", path: "summary/pdf", owner: 200, other: 200 },
   { method: "GET", path: "sync", owner: 200, other: 200 },
+  {
+    method: "POST",
+    path: "categories",
+    body: () => ({ name: `Pet care ${randomUUID().slice(0, 8)}` }),
+    owner: 201,
+    other: 201,
+  },
+  {
+    method: "DELETE",
+    path: "categories/[categoryId]",
+    params: (world) => ({ categoryId: world.customCategory.id }),
+    owner: 200,
+    other: 404,
+  },
   { method: "POST", path: "sync", body: () => [], owner: 200, other: 200 },
   {
     method: "POST",
@@ -506,18 +529,28 @@ describe("authorization matrix", () => {
           ).not.toContain(world.marker);
         }
         // Nothing of the owner's changed on the stranger's account.
-        const [savedBill, savedGoal, subscription, income, settlements] =
-          await Promise.all([
-            prisma.bill.findUnique({ where: { id: world.ownBill.id } }),
-            prisma.goal.findUnique({ where: { id: world.goal.id } }),
-            prisma.pushSubscription.findUnique({
-              where: { endpoint: world.endpoint },
-            }),
-            prisma.extraIncome.findUnique({ where: { id: world.income.id } }),
-            prisma.settlement.findMany({
-              where: { groupId: world.group.id },
-            }),
-          ]);
+        const [
+          savedBill,
+          savedGoal,
+          subscription,
+          income,
+          settlements,
+          customCategory,
+        ] = await Promise.all([
+          prisma.bill.findUnique({ where: { id: world.ownBill.id } }),
+          prisma.goal.findUnique({ where: { id: world.goal.id } }),
+          prisma.pushSubscription.findUnique({
+            where: { endpoint: world.endpoint },
+          }),
+          prisma.extraIncome.findUnique({ where: { id: world.income.id } }),
+          prisma.settlement.findMany({
+            where: { groupId: world.group.id },
+          }),
+          prisma.category.findUnique({
+            where: { id: world.customCategory.id },
+          }),
+        ]);
+        expect(customCategory?.userId).toBe(world.owner.id);
         expect(savedBill?.merchant).toBe(world.marker);
         expect(savedGoal).toMatchObject({
           name: world.marker,

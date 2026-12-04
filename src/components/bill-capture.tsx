@@ -18,6 +18,7 @@ import {
   normalizeCategoryKey,
   type CategorizationMemory,
 } from "@/lib/categorize";
+import type { ExpenseHistoryEntry } from "@/lib/expense-suggestions";
 
 type BillImagePreview = ResizedBillImage & {
   previewUrl: string;
@@ -52,10 +53,12 @@ const subscribeToNothing = () => () => undefined;
 export function BillCapture({
   categories,
   categorizationMemory,
+  expenseHistory,
   userId,
 }: {
   categories: BillReviewCategory[];
   categorizationMemory: CategorizationMemory;
+  expenseHistory: ExpenseHistoryEntry[];
   userId: string;
 }) {
   const [activeCategorizationMemory, setActiveCategorizationMemory] =
@@ -301,6 +304,7 @@ export function BillCapture({
       <ManualExpense
         categories={categories}
         categorizationMemory={activeCategorizationMemory}
+        expenseHistory={expenseHistory}
         userId={userId}
       />
     </>

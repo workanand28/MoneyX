@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   billFindUnique: vi.fn(),
   billFindMany: vi.fn(),
   billCreate: vi.fn(),
-  categoryFindMany: vi.fn(),
+  categoryCount: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -24,7 +24,7 @@ vi.mock("@/lib/prisma", () => ({
       findMany: mocks.billFindMany,
       create: mocks.billCreate,
     },
-    category: { findMany: mocks.categoryFindMany },
+    category: { count: mocks.categoryCount },
   },
 }));
 
@@ -83,7 +83,7 @@ describe("POST /api/bills", () => {
     mocks.billFindUnique.mockResolvedValue(null);
     mocks.billFindMany.mockResolvedValue([]);
     mocks.billCreate.mockResolvedValue({ id: "bill-1" });
-    mocks.categoryFindMany.mockResolvedValue([{ id: "category-groceries" }]);
+    mocks.categoryCount.mockResolvedValue(1);
   });
 
   it("requires an authenticated user", async () => {
@@ -174,7 +174,7 @@ describe("POST /api/bills", () => {
     expect(response.status).toBe(409);
     expect(result.error.code).toBe("CLIENT_ID_CONFLICT");
     expect(result.data.id).toBe("already-saved");
-    expect(mocks.categoryFindMany).not.toHaveBeenCalled();
+    expect(mocks.categoryCount).not.toHaveBeenCalled();
     expect(mocks.billCreate).not.toHaveBeenCalled();
   });
 });

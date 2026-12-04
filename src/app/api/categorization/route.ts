@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getFieldErrors } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
+import { usableCategories } from "@/lib/categories";
 import { categorizationPreferenceSchema } from "@/lib/bills/schema";
 import { normalizeCategoryKey } from "@/lib/categorize";
 import { prisma } from "@/lib/prisma";
@@ -56,8 +57,8 @@ export async function POST(request: Request) {
   const { categoryId } = parsed.data;
 
   if (categoryId) {
-    const category = await prisma.category.findUnique({
-      where: { id: categoryId },
+    const category = await prisma.category.findFirst({
+      where: { id: categoryId, ...usableCategories(session.user.id) },
       select: { id: true },
     });
     if (!category) {

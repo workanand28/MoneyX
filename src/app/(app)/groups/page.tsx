@@ -11,7 +11,7 @@ import {
   collectBalanceMemberIds,
 } from "@/lib/balances";
 import { createUpiPaymentLink } from "@/lib/upi";
-import { loadCategories } from "@/lib/categories";
+import { loadUserCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -82,7 +82,7 @@ export default async function GroupsPage({
           },
         },
       }),
-      loadCategories(),
+      loadUserCategories(session.user.id),
       prisma.bill.findMany({
         where: { userId: session.user.id },
         orderBy: [{ billDate: "desc" }, { createdAt: "desc" }],

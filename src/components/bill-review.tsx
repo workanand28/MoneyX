@@ -31,6 +31,8 @@ export type BillReviewCategory = {
   id: string;
   name: string;
   keywords: string[];
+  /** One the user made, which they can delete. */
+  custom?: boolean;
 };
 
 type EditableBillItem = {

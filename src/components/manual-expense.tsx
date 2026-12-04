@@ -11,6 +11,12 @@ import { billSaveSchema } from "@/lib/bills/schema";
 import { suggestCategoryId, type CategorizationMemory } from "@/lib/categorize";
 import { getKolkataDate } from "@/lib/cycle";
 import { formatRupees, parseRupees, type Paise } from "@/lib/money";
+import {
+  recordExpenseUse,
+  type ExpenseHistoryEntry,
+} from "@/lib/expense-suggestions";
+import { CategorySelect } from "./category-select";
+import { ExpenseNameInput } from "./expense-name-input";
 
 function readAmount(value: string): Paise | null {
   try {
@@ -24,10 +30,12 @@ function readAmount(value: string): Paise | null {
 export function ManualExpense({
   categories,
   categorizationMemory,
+  expenseHistory,
   userId,
 }: {
   categories: BillReviewCategory[];
   categorizationMemory: CategorizationMemory;
+  expenseHistory: ExpenseHistoryEntry[];
   userId: string;
 }) {
   const router = useRouter();
@@ -41,6 +49,8 @@ export function ManualExpense({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [duplicate, setDuplicate] = useState<DuplicateBillMatch | null>(null);
+  // Grows as expenses are saved, so one saved offline is suggested at once.
+  const [history, setHistory] = useState(expenseHistory);
   const clientId = useRef<string | null>(null);
 
   const categoryId =
@@ -95,6 +105,7 @@ export function ManualExpense({
       );
       clientId.current = null;
       setDuplicate(null);
+      setHistory((current) => recordExpenseUse(current, name, date));
       setName("");
       setAmount("");
       setPickedCategory(null);
@@ -136,21 +147,17 @@ export function ManualExpense({
           void save();
         }}
       >
-        <label className="text-sm font-medium">
-          What was it for?
-          <input
-            autoFocus
-            className={field}
-            maxLength={200}
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-              edited();
-            }}
-            placeholder="Cold drink"
-            required
-            value={name}
-          />
-        </label>
+        <ExpenseNameInput
+          className={field}
+          history={history}
+          label="What was it for?"
+          onChange={(value) => {
+            setName(value);
+            edited();
+          }}
+          placeholder="Cold drink"
+          value={name}
+        />
         <label className="text-sm font-medium">
           Amount (₹)
           <input
@@ -178,24 +185,15 @@ export function ManualExpense({
             value={date}
           />
         </label>
-        <label className="text-sm font-medium">
-          Category
-          <select
-            className={field}
-            onChange={(event) => {
-              setPickedCategory(event.currentTarget.value);
-              edited();
-            }}
-            value={categoryId}
-          >
-            <option value="">Uncategorized</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CategorySelect
+          categories={categories}
+          className={field}
+          onChange={(id) => {
+            setPickedCategory(id);
+            edited();
+          }}
+          value={categoryId}
+        />
         {error ? (
           <p
             className="text-sm text-red-700 sm:col-span-2 dark:text-red-400"

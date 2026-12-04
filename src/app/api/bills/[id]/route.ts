@@ -8,6 +8,7 @@ import {
   validationError,
 } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
+import { areCategoriesUsable } from "@/lib/categories";
 import { billSelect, serializeBill } from "@/lib/bills/serialize";
 import { billUpdateSchema } from "@/lib/bills/schema";
 import { prisma } from "@/lib/prisma";
@@ -101,17 +102,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       (input.items ?? []).flatMap(({ categoryId }) => categoryId ?? []),
     ),
   ];
-  if (categoryIds.length) {
-    const found = await prisma.category.count({
-      where: { id: { in: categoryIds } },
-    });
-    if (found !== categoryIds.length) {
-      return errorResponse(
-        422,
-        "INVALID_CATEGORY",
-        "One or more selected categories no longer exist.",
-      );
-    }
+  if (!(await areCategoriesUsable(userId, categoryIds))) {
+    return errorResponse(
+      422,
+      "INVALID_CATEGORY",
+      "One or more selected categories no longer exist.",
+    );
   }
 
   const { id } = await context.params;

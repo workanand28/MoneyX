@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
-  categoryFindUnique: vi.fn(),
+  categoryFindFirst: vi.fn(),
   itemRuleUpsert: vi.fn(),
   merchantPreferenceUpsert: vi.fn(),
   transaction: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    category: { findUnique: mocks.categoryFindUnique },
+    category: { findFirst: mocks.categoryFindFirst },
     personalItemCategoryRule: { upsert: mocks.itemRuleUpsert },
     merchantCategoryPreference: { upsert: mocks.merchantPreferenceUpsert },
     $transaction: mocks.transaction,
@@ -41,7 +41,7 @@ describe("POST /api/categorization", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getSession.mockResolvedValue({ user: { id: "user-1" } });
-    mocks.categoryFindUnique.mockResolvedValue({ id: "category-groceries" });
+    mocks.categoryFindFirst.mockResolvedValue({ id: "category-groceries" });
     mocks.itemRuleUpsert.mockResolvedValue({});
     mocks.merchantPreferenceUpsert.mockResolvedValue({});
     mocks.transaction.mockImplementation(async (operation) =>
@@ -65,7 +65,7 @@ describe("POST /api/categorization", () => {
     expect(unauthorized.status).toBe(401);
     expect(mocks.transaction).not.toHaveBeenCalled();
 
-    mocks.categoryFindUnique.mockResolvedValueOnce(null);
+    mocks.categoryFindFirst.mockResolvedValueOnce(null);
     const invalidCategory = await post({
       itemName: "Doodh",
       categoryId: "missing-category",
@@ -85,8 +85,12 @@ describe("POST /api/categorization", () => {
 
     expect(response.status).toBe(200);
     expect(result.data.saved).toBe(true);
-    expect(mocks.categoryFindUnique).toHaveBeenCalledWith({
-      where: { id: "category-groceries" },
+    // Built-in categories, or the user's own: never another user's.
+    expect(mocks.categoryFindFirst).toHaveBeenCalledWith({
+      where: {
+        id: "category-groceries",
+        OR: [{ userId: null }, { userId: "user-1" }],
+      },
       select: { id: true },
     });
     expect(mocks.transaction).toHaveBeenCalledOnce();
@@ -121,7 +125,7 @@ describe("POST /api/categorization", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(mocks.categoryFindUnique).not.toHaveBeenCalled();
+    expect(mocks.categoryFindFirst).not.toHaveBeenCalled();
     expect(mocks.transaction).toHaveBeenCalledOnce();
     expect(mocks.itemRuleUpsert).toHaveBeenCalledWith({
       where: {
