@@ -11,7 +11,8 @@ import {
   recognizeBillImage,
   type OcrProgress,
 } from "@/lib/ocr/worker";
-import { BillReview, type BillReviewCategory } from "@/components/bill-review";
+import type { BillReviewCategory } from "@/components/bill-review";
+import { BillReview, preloadBillReview } from "@/components/lazy-bill-review";
 import { ManualExpense } from "@/components/manual-expense";
 import {
   normalizeCategoryKey,
@@ -123,6 +124,8 @@ export function BillCapture({
     setReview(null);
     setCancelled(false);
     setPhase("preparing");
+    // Downloads while the photo is read, so the form is ready when OCR ends.
+    preloadBillReview();
 
     try {
       const resized = await resizeBillImage(file);
