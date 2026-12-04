@@ -12,6 +12,7 @@ import { areCategoriesUsable } from "@/lib/categories";
 import { billSelect, serializeBill } from "@/lib/bills/serialize";
 import { billUpdateSchema } from "@/lib/bills/schema";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -85,6 +86,8 @@ export async function GET(_request: Request, context: RouteContext) {
 export async function PATCH(request: Request, context: RouteContext) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
+  const limited = await limitWrites(userId);
+  if (limited) return limited;
 
   const body = await readJsonBody(request);
   if (body === undefined) return invalidJsonError();
@@ -196,6 +199,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
+  const limited = await limitWrites(userId);
+  if (limited) return limited;
 
   const { id } = await context.params;
   const result = await runExclusive(async (transaction) => {

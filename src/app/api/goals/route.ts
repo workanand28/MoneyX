@@ -8,6 +8,7 @@ import { addCalendarMonths, getGoalMonthsRemaining } from "@/lib/planner";
 import { trackGoal } from "@/lib/planner/portfolio";
 import { serializeTracking } from "@/lib/planner/serialize";
 import { goalCreateSchema } from "@/lib/planner/schema";
+import { limitWrites } from "@/lib/rate-limit";
 
 function serializeGoal(goal: {
   id: string;
@@ -92,6 +93,8 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {

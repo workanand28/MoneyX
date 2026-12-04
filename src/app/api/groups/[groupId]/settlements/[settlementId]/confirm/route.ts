@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function POST(
   _request: Request,
@@ -18,6 +19,8 @@ export async function POST(
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { groupId, settlementId } = await context.params;
   const result = await prisma.$transaction(async (transaction) => {
     const settlement = await transaction.settlement.findFirst({

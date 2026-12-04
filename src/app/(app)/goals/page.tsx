@@ -30,7 +30,7 @@ export default async function GoalsPage() {
       ],
       include: {
         contributions: {
-          select: { amountPaise: true, contributedAt: true },
+          select: { id: true, amountPaise: true, contributedAt: true },
           orderBy: { contributedAt: "asc" },
         },
       },
@@ -113,6 +113,15 @@ export default async function GoalsPage() {
             monthlyStatus: tracking.status,
             behindByPaise: tracking.behindByPaise.toString(),
             completedCycles: tracking.completedCycles,
+            // Newest first, so a mistake just logged is at the top.
+            recentSavings: goal.contributions
+              .slice(-5)
+              .reverse()
+              .map(({ id, amountPaise, contributedAt }) => ({
+                id,
+                amountPaise: amountPaise.toString(),
+                contributedAt: contributedAt.toISOString(),
+              })),
           };
         })}
         initialIncomes={incomes.map((income) => ({

@@ -11,6 +11,7 @@ import {
 import { trackGoal } from "@/lib/planner/portfolio";
 import { serializeTracking } from "@/lib/planner/serialize";
 import { goalUpdateSchema } from "@/lib/planner/schema";
+import { limitWrites } from "@/lib/rate-limit";
 
 type RouteContext = { params: Promise<{ goalId: string }> };
 
@@ -57,6 +58,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session)
     return errorResponse(401, "UNAUTHORIZED", "Sign in to update a goal.");
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {
@@ -202,6 +205,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session)
     return errorResponse(401, "UNAUTHORIZED", "Sign in to delete a goal.");
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   const { goalId } = await context.params;
   const deleted = await prisma.goal.deleteMany({

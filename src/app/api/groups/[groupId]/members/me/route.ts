@@ -6,6 +6,7 @@ import {
   collectBalanceMemberIds,
 } from "@/lib/balances";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function DELETE(
   _request: Request,
@@ -18,6 +19,8 @@ export async function DELETE(
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { groupId } = await context.params;
   const group = await prisma.group.findFirst({
     where: {

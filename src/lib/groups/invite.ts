@@ -5,6 +5,8 @@ const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 type InvitePayload = {
   groupId: string;
   expiresAt: number;
+  /** The group's invite version when the link was made. */
+  version?: number;
 };
 
 function getSecret(): string {
@@ -23,11 +25,13 @@ function sign(encodedPayload: string): Buffer {
 
 export function createGroupInviteToken(
   groupId: string,
+  version = 0,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): string {
   const payload: InvitePayload = {
     groupId,
     expiresAt: nowSeconds + TOKEN_TTL_SECONDS,
+    version,
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString(
     "base64url",
@@ -39,7 +43,7 @@ export function createGroupInviteToken(
 export function verifyGroupInviteToken(
   token: string,
   nowSeconds = Math.floor(Date.now() / 1000),
-): { groupId: string; expiresAt: number } | null {
+): { groupId: string; expiresAt: number; version: number } | null {
   const [encodedPayload, encodedSignature, ...extra] = token.split(".");
   if (!encodedPayload || !encodedSignature || extra.length > 0) return null;
 
@@ -66,11 +70,18 @@ export function verifyGroupInviteToken(
       !payload.groupId ||
       typeof payload.expiresAt !== "number" ||
       !Number.isSafeInteger(payload.expiresAt) ||
-      payload.expiresAt <= nowSeconds
+      payload.expiresAt <= nowSeconds ||
+      (payload.version !== undefined &&
+        (!Number.isSafeInteger(payload.version) || payload.version < 0))
     ) {
       return null;
     }
-    return { groupId: payload.groupId, expiresAt: payload.expiresAt };
+    return {
+      groupId: payload.groupId,
+      expiresAt: payload.expiresAt,
+      // Links made before versions existed match a group's first version.
+      version: payload.version ?? 0,
+    };
   } catch {
     return null;
   }

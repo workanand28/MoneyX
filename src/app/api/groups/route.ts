@@ -4,6 +4,7 @@ import { getFieldErrors } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createGroupSchema } from "@/lib/groups/schema";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {

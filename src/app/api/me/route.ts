@@ -4,6 +4,7 @@ import { z } from "zod";
 import { errorResponse, getFieldErrors } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 const profileSchema = z.object({
   monthlyIncomePaise: z
@@ -44,6 +45,8 @@ export async function PATCH(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {

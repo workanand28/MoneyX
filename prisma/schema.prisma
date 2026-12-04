@@ -176,17 +176,19 @@ model BillCharge {
 }
 
 model Group {
-  id          String        @id @default(cuid())
-  clientId    String
-  createdById String
-  name        String
-  type        String
-  members     GroupMember[]
-  rules       SplitRule[]
-  settlements Settlement[]
-  createdAt   DateTime      @default(now())
-  createdBy   User          @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
-  billSplits  BillSplit[]
+  id            String        @id @default(cuid())
+  clientId      String
+  createdById   String
+  name          String
+  type          String
+  /// Invite links carry this; raising it turns off every older link.
+  inviteVersion Int           @default(0)
+  members       GroupMember[]
+  rules         SplitRule[]
+  settlements   Settlement[]
+  createdAt     DateTime      @default(now())
+  createdBy     User          @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  billSplits    BillSplit[]
 
   @@unique([createdById, clientId])
   @@index([createdById])

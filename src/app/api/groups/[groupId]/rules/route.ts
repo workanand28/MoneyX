@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { usableCategories } from "@/lib/categories";
 import { saveGroupRulesSchema } from "@/lib/groups/schema";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function PUT(
   request: Request,
@@ -22,6 +23,8 @@ export async function PUT(
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { groupId } = await context.params;
   const membership = await prisma.groupMember.findUnique({
     where: { groupId_userId: { groupId, userId: session.user.id } },

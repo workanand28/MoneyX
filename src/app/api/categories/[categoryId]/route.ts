@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 type RouteContext = { params: Promise<{ categoryId: string }> };
 
@@ -16,6 +17,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!session) {
     return errorResponse(401, "UNAUTHORIZED", "Sign in to delete a category.");
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const userId = session.user.id;
   const { categoryId } = await context.params;
 

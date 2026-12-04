@@ -4,6 +4,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isPushServiceEndpoint } from "@/lib/push";
+import { limitWrites } from "@/lib/rate-limit";
 
 const subscriptionSchema = z
   .object({
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(userId);
+  if (limited) return limited;
   let body: unknown;
   try {
     body = await request.json();
@@ -87,6 +90,8 @@ export async function DELETE(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(userId);
+  if (limited) return limited;
   let body: unknown;
   try {
     body = await request.json();

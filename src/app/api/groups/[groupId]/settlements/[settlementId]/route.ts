@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 /**
  * Cancels a pending payment. The recipient may decline it at any time; the
@@ -16,6 +17,8 @@ export async function DELETE(
   if (!session) {
     return errorResponse(401, "UNAUTHORIZED", "Sign in to cancel a payment.");
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { groupId, settlementId } = await context.params;
   const userId = session.user.id;
 

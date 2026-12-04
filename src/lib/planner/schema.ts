@@ -6,6 +6,13 @@ const paiseSchema = z
   .regex(/^(0|[1-9]\d{0,18})$/)
   .refine((value) => BigInt(value) <= maxBigInt);
 
+/** ₹100 crore: far above any goal, and far below what a bigint column holds. */
+export const MAX_GOAL_PAISE = 10_000_000_000n;
+const goalPaiseSchema = paiseSchema.refine(
+  (value) => BigInt(value) <= MAX_GOAL_PAISE,
+  { message: "Keep goal amounts under ₹100 crore." },
+);
+
 const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -37,8 +44,8 @@ export const goalCreateSchema = z
   .object({
     clientId: z.string().uuid(),
     name: z.string().trim().min(1).max(120),
-    targetPaise: paiseSchema.refine((value) => BigInt(value) > 0n),
-    alreadySavedPaise: paiseSchema,
+    targetPaise: goalPaiseSchema.refine((value) => BigInt(value) > 0n),
+    alreadySavedPaise: goalPaiseSchema,
     priority: z.number().int().min(1).max(100),
     ...targetSchedule,
   })
@@ -51,8 +58,10 @@ export const goalCreateSchema = z
 export const goalUpdateSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
-    targetPaise: paiseSchema.refine((value) => BigInt(value) > 0n).optional(),
-    alreadySavedPaise: paiseSchema.optional(),
+    targetPaise: goalPaiseSchema
+      .refine((value) => BigInt(value) > 0n)
+      .optional(),
+    alreadySavedPaise: goalPaiseSchema.optional(),
     priority: z.number().int().min(1).max(100).optional(),
     ...targetSchedule,
     selectedOptionId: z
@@ -76,7 +85,7 @@ export const goalUpdateSchema = z
 export const contributionSchema = z
   .object({
     clientId: z.string().uuid(),
-    amountPaise: paiseSchema.refine((value) => BigInt(value) > 0n),
+    amountPaise: goalPaiseSchema.refine((value) => BigInt(value) > 0n),
   })
   .strict();
 

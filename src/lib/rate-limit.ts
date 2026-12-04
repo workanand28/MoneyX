@@ -34,28 +34,57 @@ export async function consumeRateLimit(
   };
 }
 
-/** A 429 response when the user is creating bills too fast, or null. */
-export async function limitBillCreation(userId: string, cost = 1) {
+/** Other changes: goals, savings, income, categories, groups and payments. */
+export const WRITE_LIMIT = { limit: 300, windowSeconds: 10 * 60 };
+/** Summaries and PDFs, which take the most work to build. */
+export const REPORT_LIMIT = { limit: 30, windowSeconds: 10 * 60 };
+
+/** A 429 response when a key is over its limit, or null. */
+async function limitRequests(
+  key: string,
+  options: { limit: number; windowSeconds: number; cost?: number },
+  message: string,
+) {
   let result: RateLimitResult;
   try {
-    result = await consumeRateLimit(`bills:${userId}`, {
-      ...BILL_CREATION_LIMIT,
-      cost,
-    });
+    result = await consumeRateLimit(key, options);
   } catch (cause) {
     // A limit that cannot be counted, such as before its table is migrated,
-    // must not stop people saving bills.
+    // must not stop people using the app.
     console.error("Rate limit unavailable:", cause);
     return null;
   }
   if (result.allowed) return null;
-  const response = errorResponse(
-    429,
-    "RATE_LIMITED",
-    "You are adding bills too quickly. Try again in a few minutes.",
-  );
+  const response = errorResponse(429, "RATE_LIMITED", message);
   response.headers.set("Retry-After", String(result.retryAfterSeconds));
   return response;
+}
+
+/** A 429 response when the user is creating bills too fast, or null. */
+export function limitBillCreation(userId: string, cost = 1) {
+  return limitRequests(
+    `bills:${userId}`,
+    { ...BILL_CREATION_LIMIT, cost },
+    "You are adding bills too quickly. Try again in a few minutes.",
+  );
+}
+
+/** A 429 response when the user is changing things too fast, or null. */
+export function limitWrites(userId: string) {
+  return limitRequests(
+    `writes:${userId}`,
+    WRITE_LIMIT,
+    "You are making changes too quickly. Try again in a few minutes.",
+  );
+}
+
+/** A 429 response when the user asks for too many summaries, or null. */
+export function limitReports(userId: string) {
+  return limitRequests(
+    `reports:${userId}`,
+    REPORT_LIMIT,
+    "You have opened a lot of summaries. Try again in a few minutes.",
+  );
 }
 
 /** Windows older than a day can no longer affect a decision. */

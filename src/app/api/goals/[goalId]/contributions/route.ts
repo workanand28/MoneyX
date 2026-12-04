@@ -4,7 +4,12 @@ import { NextResponse } from "next/server";
 import { getFieldErrors } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  addContribution,
+  overTargetMessage,
+} from "@/lib/planner/contributions";
 import { contributionSchema } from "@/lib/planner/schema";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function POST(
   request: Request,
@@ -19,6 +24,9 @@ export async function POST(
       { status: 401 },
     );
   }
+
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {
@@ -85,27 +93,33 @@ export async function POST(
         };
       }
 
-      const contribution = await transaction.contribution.create({
-        data: {
-          clientId: parsed.data.clientId,
-          userId: session.user.id,
-          goalId,
-          amountPaise,
-        },
-        select: { id: true },
+      const outcome = await addContribution(transaction, {
+        userId: session.user.id,
+        goalId,
+        clientId: parsed.data.clientId,
+        amountPaise,
       });
-      const updatedGoal = await transaction.goal.update({
-        where: { id: goalId },
-        data: { alreadySavedPaise: { increment: amountPaise } },
-        select: { alreadySavedPaise: true },
-      });
+      if (outcome.status === "not_found")
+        return { error: "NOT_FOUND" as const };
+      if (outcome.status === "over_target") {
+        return {
+          error: "OVER_TARGET" as const,
+          message: overTargetMessage(outcome.name, outcome.remainingPaise),
+        };
+      }
       return {
-        id: contribution.id,
-        alreadySavedPaise: updatedGoal.alreadySavedPaise,
+        id: outcome.id,
+        alreadySavedPaise: outcome.alreadySavedPaise,
         replay: false,
       };
     });
 
+    if ("error" in result && result.error === "OVER_TARGET") {
+      return NextResponse.json(
+        { error: { code: "OVER_TARGET", message: result.message } },
+        { status: 422 },
+      );
+    }
     if ("error" in result) {
       const conflict = result.error === "CLIENT_ID_CONFLICT";
       return NextResponse.json(

@@ -6,6 +6,7 @@ import { usableCategories } from "@/lib/categories";
 import { categorizationPreferenceSchema } from "@/lib/bills/schema";
 import { normalizeCategoryKey } from "@/lib/categorize";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 function errorResponse(
   status: number,
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
       "Sign in to save category rules.",
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {

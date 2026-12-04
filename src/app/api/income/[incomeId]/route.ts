@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function DELETE(
   _request: Request,
@@ -14,6 +15,8 @@ export async function DELETE(
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { incomeId } = await context.params;
   const deleted = await prisma.extraIncome.deleteMany({
     where: { id: incomeId, userId: session.user.id },

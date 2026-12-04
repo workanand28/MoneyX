@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { billSaveSchema, type BillSaveInput } from "./bills/schema";
 import { areCategoriesUsable } from "./categories";
+import { addContribution, overTargetMessage } from "./planner/contributions";
 import { prisma } from "./prisma";
 import {
   offlineBillEditSchema,
@@ -140,27 +141,23 @@ async function createContribution(
 
   try {
     return await prisma.$transaction(async (transaction): Promise<Outcome> => {
-      const goal = await transaction.goal.findFirst({
-        where: { id: goalId, userId },
-        select: { id: true },
-      });
-      if (!goal) return rejected("This goal no longer exists.");
       const recordedAt = new Date(parsed.data.contributedAt);
-      const contribution = await transaction.contribution.create({
-        data: {
-          clientId,
-          userId,
-          goalId,
-          amountPaise,
-          contributedAt: recordedAt > now ? now : recordedAt,
-        },
-        select: { id: true },
+      const outcome = await addContribution(transaction, {
+        userId,
+        goalId,
+        clientId,
+        amountPaise,
+        contributedAt: recordedAt > now ? now : recordedAt,
       });
-      await transaction.goal.update({
-        where: { id: goalId },
-        data: { alreadySavedPaise: { increment: amountPaise } },
-      });
-      return { status: "saved", id: contribution.id };
+      if (outcome.status === "not_found") {
+        return rejected("This goal no longer exists.");
+      }
+      if (outcome.status === "over_target") {
+        return rejected(
+          overTargetMessage(outcome.name, outcome.remainingPaise),
+        );
+      }
+      return { status: "saved", id: outcome.id };
     });
   } catch (cause) {
     const winner = isPrismaError(cause, "P2002") ? await findExisting() : null;

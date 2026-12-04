@@ -10,6 +10,7 @@ import {
 import { createUpiPaymentLink } from "@/lib/upi";
 import { createSettlementSchema } from "@/lib/groups/schema";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function POST(
   request: Request,
@@ -22,6 +23,8 @@ export async function POST(
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { groupId } = await context.params;
   let body: unknown;
   try {

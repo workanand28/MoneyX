@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import type { NextResponse } from "next/server";
 import { errorResponse, validationError } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
+import { limitReports } from "@/lib/rate-limit";
 import type { MonthEndSummary } from "@/lib/summary";
 import { loadMonthEndSummary } from "@/lib/summary-data";
 import { summaryQuerySchema } from "@/lib/summary-query";
@@ -20,6 +21,8 @@ export async function readSummaryRequest(
       ),
     };
   }
+  const limited = await limitReports(session.user.id);
+  if (limited) return { error: limited };
   const query = summaryQuerySchema.safeParse(
     Object.fromEntries(new URL(request.url).searchParams),
   );

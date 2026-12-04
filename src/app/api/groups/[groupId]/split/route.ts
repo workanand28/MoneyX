@@ -7,6 +7,7 @@ import { groupSplitSchema } from "@/lib/groups/schema";
 import { BILL_TOTAL_TOLERANCE_PAISE } from "@/lib/ocr/validate";
 import { splitBill, SplitError } from "@/lib/split";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 function isCategoryRuleMode(mode: string): mode is "exclude" | "ratio" {
   return mode === "exclude" || mode === "ratio";
@@ -23,6 +24,8 @@ export async function POST(
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const { groupId } = await context.params;
   const group = await prisma.group.findFirst({
     where: {
@@ -270,6 +273,8 @@ export async function DELETE(
   if (!session) {
     return errorResponse(401, "UNAUTHORIZED", "Sign in to remove a split.");
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const userId = session.user.id;
   const { groupId } = await context.params;
   const billId = new URL(request.url).searchParams.get("billId") ?? "";

@@ -44,6 +44,7 @@ describe("POST /api/groups/join", () => {
       id: "group-1",
       name: "Flatmates",
       type: "flat",
+      inviteVersion: 0,
     });
     mocks.memberUpsert.mockResolvedValue({});
   });
@@ -53,7 +54,11 @@ describe("POST /api/groups/join", () => {
     const result = await response.json();
 
     expect(response.status).toBe(200);
-    expect(result.data.id).toBe("group-1");
+    expect(result.data).toEqual({
+      id: "group-1",
+      name: "Flatmates",
+      type: "flat",
+    });
     expect(mocks.memberUpsert).toHaveBeenCalledWith({
       where: {
         groupId_userId: { groupId: "group-1", userId: "user-2" },
@@ -72,5 +77,20 @@ describe("POST /api/groups/join", () => {
     const deletedGroup = await post(createGroupInviteToken("deleted-group"));
     expect(deletedGroup.status).toBe(404);
     expect(mocks.memberUpsert).not.toHaveBeenCalled();
+  });
+
+  it("refuses a link made before the group's links were turned off", async () => {
+    mocks.groupFindUnique.mockResolvedValue({
+      id: "group-1",
+      name: "Flatmates",
+      type: "flat",
+      inviteVersion: 1,
+    });
+    const response = await post(createGroupInviteToken("group-1", 0));
+    expect(response.status).toBe(410);
+    expect(mocks.memberUpsert).not.toHaveBeenCalled();
+
+    const current = await post(createGroupInviteToken("group-1", 1));
+    expect(current.status).toBe(200);
   });
 });

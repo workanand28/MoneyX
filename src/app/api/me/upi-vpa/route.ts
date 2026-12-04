@@ -5,6 +5,7 @@ import { validationError } from "@/lib/api-response";
 import { auth } from "@/lib/auth";
 import { upiVpaSchema } from "@/lib/groups/schema";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function PATCH(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -19,6 +20,8 @@ export async function PATCH(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   let body: unknown;
   try {
     body = await request.json();

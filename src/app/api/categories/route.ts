@@ -12,6 +12,7 @@ import { MAX_CUSTOM_CATEGORIES, usableCategories } from "@/lib/categories";
 import { normalizeCategoryKey } from "@/lib/categorize";
 import { customCategorySchema } from "@/lib/category-schema";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 /** Makes a category of the user's own, such as "Pet care" or "Gym". */
 export async function POST(request: Request) {
@@ -19,6 +20,8 @@ export async function POST(request: Request) {
   if (!session) {
     return errorResponse(401, "UNAUTHORIZED", "Sign in to add a category.");
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
   const userId = session.user.id;
 
   const body = await readJsonBody(request);

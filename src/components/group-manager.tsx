@@ -83,6 +83,12 @@ function getErrorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
+function withoutKey(record: Record<string, string>, key: string) {
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
 export function GroupManager({
   groups,
   currentUserId,
@@ -101,6 +107,11 @@ export function GroupManager({
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [upiVpa, setUpiVpa] = useState(myUpiVpa);
+  // The member a remove is waiting to be confirmed for.
+  const [confirmingRemoval, setConfirmingRemoval] = useState<{
+    groupId: string;
+    userId: string;
+  } | null>(null);
 
   async function saveUpiVpa(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -240,6 +251,67 @@ export function GroupManager({
     }
   }
 
+  /** Stops every invite link made so far from working. */
+  async function turnOffInvites(groupId: string) {
+    setError("");
+    setNotice("");
+    setBusyGroupId(groupId);
+    try {
+      const response = await fetch(`/api/groups/${groupId}/invite`, {
+        method: "DELETE",
+      });
+      const body = await readJson(response);
+      if (!response.ok) {
+        throw new Error(
+          getErrorMessage(body, "Could not turn off the invite links."),
+        );
+      }
+      setInviteUrls((current) => withoutKey(current, groupId));
+      setNotice(
+        "Earlier invite links no longer work. Create a new one to invite someone.",
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not turn off the invite links.",
+      );
+    } finally {
+      setBusyGroupId(null);
+    }
+  }
+
+  async function removeMember(
+    group: GroupSummary,
+    member: GroupSummary["members"][number],
+  ) {
+    setError("");
+    setNotice("");
+    setBusyGroupId(group.id);
+    try {
+      const response = await fetch(
+        `/api/groups/${group.id}/members/${encodeURIComponent(member.userId)}`,
+        { method: "DELETE" },
+      );
+      const body = await readJson(response);
+      if (!response.ok) {
+        throw new Error(getErrorMessage(body, "Could not remove the member."));
+      }
+      setConfirmingRemoval(null);
+      setInviteUrls((current) => withoutKey(current, group.id));
+      setNotice(
+        `${member.name} was removed from ${group.name}. Earlier invite links no longer work.`,
+      );
+      router.refresh();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not remove the member.",
+      );
+    } finally {
+      setBusyGroupId(null);
+    }
+  }
+
   async function leaveGroup(groupId: string) {
     setError("");
     setNotice("");
@@ -327,78 +399,143 @@ export function GroupManager({
           </EmptyState>
         ) : (
           <ul className="row-list">
-            {groups.map((group) => (
-              <li className="py-6" key={group.id}>
-                <div className="flex items-start gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="grid size-11 shrink-0 place-items-center rounded-full bg-wash font-heading text-base leading-none font-semibold text-ink"
-                  >
-                    {group.name.trim().charAt(0).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-heading text-lg font-semibold">
-                      {group.name}
-                    </h3>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      <span className="capitalize">{group.type}</span> ·{" "}
-                      {group.members.length}{" "}
-                      {group.members.length === 1 ? "member" : "members"}
-                    </p>
-                  </div>
-                  <button
-                    className="pressable shrink-0 rounded-full bg-secondary px-4 py-2 text-sm font-semibold hover:bg-muted"
-                    disabled={busyGroupId === group.id}
-                    onClick={() => void createInvite(group.id)}
-                    type="button"
-                  >
-                    Create invite
-                  </button>
-                </div>
-                <ul
-                  aria-label={`Members of ${group.name}`}
-                  className="mt-3 ml-14 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground"
-                >
-                  {group.members.map((member) => (
-                    <li key={member.id}>
-                      {member.name}
-                      {member.userId === currentUserId ? " (you)" : ""}
-                    </li>
-                  ))}
-                </ul>
-                {inviteUrls[group.id] ? (
-                  <div className="mt-4 ml-14 flex gap-2">
-                    <input
-                      aria-label={`Invite link for ${group.name}`}
-                      className="h-10 min-w-0 flex-1 rounded-full border bg-card px-4 text-sm"
-                      readOnly
-                      value={inviteUrls[group.id]}
-                    />
+            {groups.map((group) => {
+              // The creator runs the group; if they have left, anyone does.
+              const canManage =
+                group.createdById === currentUserId ||
+                !group.members.some(
+                  ({ userId }) => userId === group.createdById,
+                );
+              return (
+                <li className="py-6" key={group.id}>
+                  <div className="flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="grid size-11 shrink-0 place-items-center rounded-full bg-wash font-heading text-base leading-none font-semibold text-ink"
+                    >
+                      {group.name.trim().charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate font-heading text-lg font-semibold">
+                        {group.name}
+                      </h3>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        <span className="capitalize">{group.type}</span> ·{" "}
+                        {group.members.length}{" "}
+                        {group.members.length === 1 ? "member" : "members"}
+                      </p>
+                    </div>
                     <button
-                      className="pressable h-10 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground"
-                      onClick={() => void copyInvite(group.id)}
+                      className="pressable shrink-0 rounded-full bg-secondary px-4 py-2 text-sm font-semibold hover:bg-muted"
+                      disabled={busyGroupId === group.id}
+                      onClick={() => void createInvite(group.id)}
                       type="button"
                     >
-                      Copy
+                      Create invite
                     </button>
                   </div>
-                ) : null}
-                <GroupSplitAndRules
-                  bills={bills}
-                  categories={categories}
-                  group={group}
-                  currentUserId={currentUserId}
-                />
-                <button
-                  className="mt-3 -ml-3 rounded-full px-3 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/10"
-                  disabled={busyGroupId === group.id}
-                  onClick={() => void leaveGroup(group.id)}
-                  type="button"
-                >
-                  Leave group
-                </button>
-              </li>
-            ))}
+                  <ul
+                    aria-label={`Members of ${group.name}`}
+                    className="mt-3 ml-14 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground"
+                  >
+                    {group.members.map((member) => {
+                      const confirming =
+                        confirmingRemoval?.groupId === group.id &&
+                        confirmingRemoval.userId === member.userId;
+                      return (
+                        <li
+                          className="inline-flex flex-wrap items-center gap-1"
+                          key={member.id}
+                        >
+                          {member.name}
+                          {member.userId === currentUserId ? " (you)" : ""}
+                          {canManage && member.userId !== currentUserId ? (
+                            confirming ? (
+                              <span className="inline-flex flex-wrap items-center gap-1 text-foreground">
+                                <span>
+                                  Remove {member.name}? Bills they split here
+                                  become theirs alone.
+                                </span>
+                                <button
+                                  className="pressable rounded-full px-2 py-0.5 text-xs font-semibold text-destructive hover:bg-destructive/10"
+                                  disabled={busyGroupId === group.id}
+                                  onClick={() =>
+                                    void removeMember(group, member)
+                                  }
+                                  type="button"
+                                >
+                                  Remove
+                                </button>
+                                <button
+                                  className="pressable rounded-full px-2 py-0.5 text-xs font-semibold hover:bg-secondary"
+                                  onClick={() => setConfirmingRemoval(null)}
+                                  type="button"
+                                >
+                                  Cancel
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                aria-label={`Remove ${member.name} from ${group.name}`}
+                                className="pressable rounded-full px-1.5 py-0.5 text-xs font-semibold text-destructive hover:bg-destructive/10"
+                                onClick={() =>
+                                  setConfirmingRemoval({
+                                    groupId: group.id,
+                                    userId: member.userId,
+                                  })
+                                }
+                                type="button"
+                              >
+                                Remove
+                              </button>
+                            )
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <button
+                    className="mt-2 ml-14 rounded-full px-0 text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                    disabled={busyGroupId === group.id}
+                    onClick={() => void turnOffInvites(group.id)}
+                    type="button"
+                  >
+                    Turn off invite links
+                  </button>
+                  {inviteUrls[group.id] ? (
+                    <div className="mt-4 ml-14 flex gap-2">
+                      <input
+                        aria-label={`Invite link for ${group.name}`}
+                        className="h-10 min-w-0 flex-1 rounded-full border bg-card px-4 text-sm"
+                        readOnly
+                        value={inviteUrls[group.id]}
+                      />
+                      <button
+                        className="pressable h-10 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                        onClick={() => void copyInvite(group.id)}
+                        type="button"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  ) : null}
+                  <GroupSplitAndRules
+                    bills={bills}
+                    categories={categories}
+                    group={group}
+                    currentUserId={currentUserId}
+                  />
+                  <button
+                    className="mt-3 -ml-3 rounded-full px-3 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/10"
+                    disabled={busyGroupId === group.id}
+                    onClick={() => void leaveGroup(group.id)}
+                    type="button"
+                  >
+                    Leave group
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

@@ -364,6 +364,23 @@ const rows: (Omit<Row, "params"> & {
     other: 404,
   },
   {
+    method: "DELETE",
+    path: "goals/[goalId]/contributions/[contributionId]",
+    params: async (world) => {
+      const contribution = await prisma.contribution.create({
+        data: {
+          clientId: randomUUID(),
+          userId: world.owner.id,
+          goalId: world.goal.id,
+          amountPaise: 100n,
+        },
+      });
+      return { goalId: world.goal.id, contributionId: contribution.id };
+    },
+    owner: 200,
+    other: 404,
+  },
+  {
     method: "GET",
     path: "goals/[goalId]/instruments",
     params: goalParams,
@@ -391,6 +408,21 @@ const rows: (Omit<Row, "params"> & {
     params: groupParams,
     owner: 200,
     other: 403,
+  },
+  {
+    method: "DELETE",
+    path: "groups/[groupId]/invite",
+    params: groupParams,
+    owner: 200,
+    other: 403,
+  },
+  {
+    // The owner created the group, so may remove the mate.
+    method: "DELETE",
+    path: "groups/[groupId]/members/[userId]",
+    params: (world) => ({ groupId: world.group.id, userId: world.mate.id }),
+    owner: 200,
+    other: 404,
   },
   {
     // The owner still owes money, so they may not leave yet.

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { verifyGroupInviteToken } from "@/lib/groups/invite";
 import { joinGroupSchema } from "@/lib/groups/schema";
 import { prisma } from "@/lib/prisma";
+import { limitWrites } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -14,6 +15,8 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+  const limited = await limitWrites(session.user.id);
+  if (limited) return limited;
 
   let body: unknown;
   try {
@@ -57,14 +60,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const group = await prisma.group.findUnique({
+  const found = await prisma.group.findUnique({
     where: { id: invite.groupId },
-    select: { id: true, name: true, type: true },
+    select: { id: true, name: true, type: true, inviteVersion: true },
   });
-  if (!group) {
+  if (!found) {
     return NextResponse.json(
       { error: { code: "NOT_FOUND", message: "This group no longer exists." } },
       { status: 404 },
+    );
+  }
+  const { inviteVersion, ...group } = found;
+  if (invite.version !== inviteVersion) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "INVITE_REVOKED",
+          message:
+            "This invite link was turned off. Ask a group member for a new one.",
+        },
+      },
+      { status: 410 },
     );
   }
 

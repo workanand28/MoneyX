@@ -26,6 +26,7 @@ import {
   type PlannableGoal,
 } from "@/lib/planner/portfolio";
 import { suggestCategoryTrims } from "@/lib/planner/spending";
+import { overTargetMessage } from "@/lib/planner/contributions";
 import { suggestSavingsTips } from "@/lib/planner/tips";
 import {
   enqueueContribution,
@@ -56,6 +57,7 @@ type GoalView = {
   monthlyStatus: "done" | "on_track" | "behind";
   behindByPaise: string;
   completedCycles: number;
+  recentSavings: { id: string; amountPaise: string; contributedAt: string }[];
 };
 
 type IncomeView = {
@@ -118,6 +120,11 @@ const goalTemplates = [
 
 /** One-tap amounts to log on a goal's card. */
 const quickAmounts = [10_000n, 50_000n, 100_000n];
+const savedOn = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Asia/Kolkata",
+});
 
 const optionNames: Record<SavingsOption["id"], string> = {
   "hit-date": "Hit the target date",
@@ -177,6 +184,36 @@ function toPlannableGoal(goal: GoalView): PlannableGoal {
 }
 
 /** What the goal being typed needs each month, or null until it is valid. */
+/**
+ * The one-tap amounts that fit what is left, and the exact amount left when
+ * that is small, so the last bit of a goal is one tap too.
+ */
+function quickAddAmounts(remainingPaise: bigint) {
+  const amounts = quickAmounts
+    .filter((amountPaise) => amountPaise < remainingPaise)
+    .map((amountPaise) => ({ amountPaise, finishes: false }));
+  if (remainingPaise > 0n && remainingPaise <= quickAmounts.at(-1)!) {
+    amounts.push({ amountPaise: remainingPaise, finishes: true });
+  }
+  return amounts;
+}
+
+/** The new contribution's id and the goal's saved total, from the server. */
+function readSavedContribution(body: unknown) {
+  if (typeof body !== "object" || body === null || !("data" in body)) {
+    return null;
+  }
+  const data = body.data as { id?: unknown; alreadySavedPaise?: unknown };
+  if (
+    typeof data?.id !== "string" ||
+    typeof data.alreadySavedPaise !== "string" ||
+    !/^\d+$/.test(data.alreadySavedPaise)
+  ) {
+    return null;
+  }
+  return { id: data.id, alreadySavedPaise: BigInt(data.alreadySavedPaise) };
+}
+
 function previewGoal(form: GoalForm) {
   try {
     const targetPaise = BigInt(rupeesToPaise(form.targetAmount));
@@ -275,6 +312,13 @@ export function GoalsDashboard({
   const [plan, setPlan] = useState<PlanView | null>(null);
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  // The savings just logged, so the notice can offer to take them back.
+  const [lastSaved, setLastSaved] = useState<{
+    goalId: string;
+    id: string;
+    amountPaise: bigint;
+    notice: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [celebratingGoalId, setCelebratingGoalId] = useState<string | null>(
     null,
@@ -582,6 +626,15 @@ export function GoalsDashboard({
     goal: GoalView,
     amountPaise: bigint,
   ): Promise<boolean> {
+    const targetPaise = BigInt(goal.targetPaise);
+    const savedPaise = BigInt(goal.alreadySavedPaise);
+    const remainingPaise =
+      targetPaise > savedPaise ? targetPaise - savedPaise : 0n;
+    if (amountPaise > remainingPaise) {
+      setNotice("");
+      setFormError(overTargetMessage(goal.name, remainingPaise));
+      return false;
+    }
     setPending(true);
     setFormError("");
     setNotice("");
@@ -611,12 +664,23 @@ export function GoalsDashboard({
       const body = await readJson(response);
       if (!response.ok)
         throw new Error(getErrorMessage(body, "Could not record savings."));
-      const targetPaise = BigInt(goal.targetPaise);
-      const savedPaise = BigInt(goal.alreadySavedPaise);
-      if (savedPaise < targetPaise && savedPaise + amountPaise >= targetPaise) {
+      const saved = readSavedContribution(body);
+      // The server's total, as the page's may be out of date.
+      const nowSavedPaise =
+        saved?.alreadySavedPaise ?? savedPaise + amountPaise;
+      if (
+        nowSavedPaise >= targetPaise &&
+        nowSavedPaise - amountPaise < targetPaise
+      ) {
         setCelebratingGoalId(goal.id);
       }
-      setNotice(`${formatRupees(amountPaise)} added to ${goal.name}.`);
+      const message = `${formatRupees(amountPaise)} added to ${goal.name}.`;
+      setNotice(message);
+      setLastSaved(
+        saved
+          ? { goalId: goal.id, id: saved.id, amountPaise, notice: message }
+          : null,
+      );
       router.refresh();
       return true;
     } catch (cause) {
@@ -646,6 +710,40 @@ export function GoalsDashboard({
       return;
     }
     if (await recordContribution(goal, amountPaise)) formElement.reset();
+  }
+
+  /** Takes back savings logged by mistake. */
+  async function removeSaving(
+    goal: GoalView,
+    saving: { id: string; amountPaise: bigint },
+  ) {
+    setFormError("");
+    setNotice("");
+    setLastSaved(null);
+    if (!navigator.onLine) {
+      setFormError("Connect to the internet to change logged savings.");
+      return;
+    }
+    setPending(true);
+    try {
+      await refreshSessionToken();
+      const response = await fetch(
+        `/api/goals/${goal.id}/contributions/${saving.id}`,
+        { method: "DELETE" },
+      );
+      const body = await readJson(response);
+      if (!response.ok)
+        throw new Error(getErrorMessage(body, "Could not remove savings."));
+      if (celebratingGoalId === goal.id) setCelebratingGoalId(null);
+      setNotice(`${formatRupees(saving.amountPaise)} taken off ${goal.name}.`);
+      router.refresh();
+    } catch (cause) {
+      setFormError(
+        cause instanceof Error ? cause.message : "Could not remove savings.",
+      );
+    } finally {
+      setPending(false);
+    }
   }
 
   async function deleteGoal(goalId: string) {
@@ -702,6 +800,21 @@ export function GoalsDashboard({
       {notice ? (
         <p className="border-l-2 border-ink pl-3 text-sm" role="status">
           {notice}
+          {lastSaved?.notice === notice ? (
+            <button
+              className="pressable ml-2 rounded-full px-2 py-0.5 font-semibold underline underline-offset-2 hover:bg-secondary"
+              disabled={pending}
+              onClick={() => {
+                const goal = initialGoals.find(
+                  ({ id }) => id === lastSaved.goalId,
+                );
+                if (goal) void removeSaving(goal, lastSaved);
+              }}
+              type="button"
+            >
+              Undo
+            </button>
+          ) : null}
         </p>
       ) : null}
 
@@ -887,20 +1000,23 @@ export function GoalsDashboard({
                         className="flex flex-wrap gap-2"
                         role="group"
                       >
-                        {quickAmounts.map((amountPaise) => (
-                          <button
-                            aria-label={`Add ${formatRupees(amountPaise)} to ${goal.name}`}
-                            className="pressable rounded-full border px-3 py-1.5 text-sm font-medium tabular-nums hover:bg-secondary disabled:opacity-50"
-                            disabled={pending}
-                            key={amountPaise.toString()}
-                            onClick={() =>
-                              void recordContribution(goal, amountPaise)
-                            }
-                            type="button"
-                          >
-                            +{formatRupees(amountPaise)}
-                          </button>
-                        ))}
+                        {quickAddAmounts(remainingPaise).map(
+                          ({ amountPaise, finishes }) => (
+                            <button
+                              aria-label={`Add ${formatRupees(amountPaise)} to ${goal.name}`}
+                              className="pressable rounded-full border px-3 py-1.5 text-sm font-medium tabular-nums hover:bg-secondary disabled:opacity-50"
+                              disabled={pending}
+                              key={amountPaise.toString()}
+                              onClick={() =>
+                                void recordContribution(goal, amountPaise)
+                              }
+                              type="button"
+                            >
+                              +{formatRupees(amountPaise)}
+                              {finishes ? " to finish" : ""}
+                            </button>
+                          ),
+                        )}
                       </div>
                       <form
                         className="flex flex-wrap gap-2"
@@ -930,6 +1046,54 @@ export function GoalsDashboard({
                       </form>
                     </div>
                   )}
+
+                  {goal.recentSavings.length ? (
+                    <details className="mt-4 border-t pt-3">
+                      <summary className="text-sm font-medium">
+                        Savings history
+                      </summary>
+                      <ul
+                        aria-label={`Savings logged for ${goal.name}`}
+                        className="mt-2 divide-y text-sm"
+                      >
+                        {goal.recentSavings.map((saving) => {
+                          const amountPaise = BigInt(saving.amountPaise);
+                          const day = savedOn.format(
+                            new Date(saving.contributedAt),
+                          );
+                          return (
+                            <li
+                              className="flex items-center justify-between gap-3 py-2"
+                              key={saving.id}
+                            >
+                              <span>
+                                <span className="font-medium tabular-nums">
+                                  {formatRupees(amountPaise)}
+                                </span>{" "}
+                                <span className="text-muted-foreground">
+                                  on {day}
+                                </span>
+                              </span>
+                              <button
+                                aria-label={`Remove ${formatRupees(amountPaise)} saved on ${day}`}
+                                className="pressable rounded-full px-2.5 py-1 text-xs font-semibold text-destructive hover:bg-destructive/10"
+                                disabled={pending}
+                                onClick={() =>
+                                  void removeSaving(goal, {
+                                    id: saving.id,
+                                    amountPaise,
+                                  })
+                                }
+                                type="button"
+                              >
+                                Remove
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </details>
+                  ) : null}
 
                   <details className="group mt-4 border-t pt-3">
                     <summary className="text-sm font-medium">

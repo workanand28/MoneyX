@@ -33,12 +33,30 @@ test("a goal starts from an idea, logs savings in a tap, and celebrates", async 
   await expect(page.getByText("₹500 added to Trip.")).toBeVisible();
   await expect(card.getByText("₹500 saved of ₹1,000")).toBeVisible();
 
+  // A mistaken tap can be taken back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("₹500 taken off Trip.")).toBeVisible();
+  await expect(card.getByText("₹0 saved of ₹1,000")).toBeVisible();
+
+  await card.getByRole("button", { name: "Add ₹500 to Trip" }).click();
+  await expect(card.getByText("₹500 saved of ₹1,000")).toBeVisible();
+  // Only what is left can be added: the last ₹500 finishes the goal.
+  await expect(
+    card.getByRole("button", { name: "Add ₹1,000 to Trip" }),
+  ).toHaveCount(0);
   await card.getByRole("button", { name: "Add ₹500 to Trip" }).click();
   await expect(card.getByText("You reached your Trip goal!")).toBeVisible();
   await expect(card.getByText("Goal funded")).toBeVisible();
   await expect(
     card.getByRole("group", { name: "Quick add to Trip" }),
   ).toHaveCount(0);
+
+  await card.getByText("Savings history").click();
+  await expect(
+    card
+      .getByRole("list", { name: "Savings logged for Trip" })
+      .getByRole("listitem"),
+  ).toHaveCount(2);
 });
 
 test("savings tips come from repeat purchases", async ({ page }) => {
@@ -65,6 +83,8 @@ test("savings tips come from repeat purchases", async ({ page }) => {
           },
         ],
         charges: [],
+        // The same shop, day and total twice is otherwise held as a duplicate.
+        confirmDuplicate: true,
       },
     });
     expect(bill.ok()).toBe(true);

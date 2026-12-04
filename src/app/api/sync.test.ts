@@ -91,7 +91,12 @@ describe.skipIf(!testDatabaseUrl)("POST /api/sync (real Postgres)", () => {
     userId = await createUser();
     getSession.mockResolvedValue({ user: { id: userId } });
     const goal = await prisma.goal.create({
-      data: { clientId: randomUUID(), userId, name: "PS5", targetPaise: 1n },
+      data: {
+        clientId: randomUUID(),
+        userId,
+        name: "PS5",
+        targetPaise: 10_000_000n,
+      },
     });
     goalId = goal.id;
   });
@@ -221,7 +226,7 @@ describe.skipIf(!testDatabaseUrl)("POST /api/sync (real Postgres)", () => {
         clientId: randomUUID(),
         userId: otherId,
         name: "Theirs",
-        targetPaise: 1n,
+        targetPaise: 10_000_000n,
       },
     });
     const otherBill = await prisma.bill.create({
