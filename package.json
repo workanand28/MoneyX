@@ -6,8 +6,8 @@
   "scripts": {
     "prepare:ocr-assets": "node scripts/prepare-ocr-assets.mjs",
     "dev": "pnpm prepare:ocr-assets && next dev",
-    "build": "pnpm prepare:ocr-assets && next build",
-    "build:pwa": "pnpm prepare:ocr-assets && next build --webpack",
+    "build": "prisma generate && pnpm prepare:ocr-assets && next build",
+    "build:pwa": "prisma generate && pnpm prepare:ocr-assets && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "type-check": "tsc --noEmit",
