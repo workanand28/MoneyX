@@ -128,7 +128,8 @@ export default function Home() {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-5">
         <section className="grid items-center gap-10 py-8 sm:py-16 lg:grid-cols-[1.1fr_1fr]">
-          <div className="enter">
+          {/* The headline is the largest paint, so it shows at once; the rest rises in. */}
+          <div>
             <h1 className="text-[2.9rem] leading-none font-bold sm:text-7xl">
               <span className="sr-only">MoneyX: </span>
               Spend clearly.
@@ -137,11 +138,11 @@ export default function Home() {
               <br />
               <span className="text-muted-foreground">Save on purpose.</span>
             </h1>
-            <p className="mt-6 max-w-md text-lg text-pretty text-muted-foreground">
+            <p className="enter enter-1 mt-6 max-w-md text-lg text-pretty text-muted-foreground">
               Bills, shared expenses and savings goals in one place, built for
               how money actually moves between friends and flatmates in India.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+            <div className="enter enter-2 mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
               <a
                 className="pressable inline-flex h-13 items-center justify-center gap-2 rounded-full bg-primary px-7 font-semibold text-primary-foreground"
                 href="/home"
