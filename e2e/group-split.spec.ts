@@ -99,7 +99,10 @@ test("two group members split a bill and confirm UPI settlement", async ({
       .getByText("Split bills and category rules", { exact: true })
       .click();
     await splitGroup.getByLabel(/^Category/).selectOption({ label: "Alcohol" });
-    await splitGroup.getByLabel(/^Member/).selectOption({ label: bobName });
+    // The select, not the "Members of …" list beside it.
+    await splitGroup
+      .getByRole("combobox", { name: /^Member/ })
+      .selectOption({ label: bobName });
     await splitGroup.getByLabel(/^Rule/).selectOption("exclude");
     await splitGroup
       .getByRole("button", { name: "Add or update rule" })

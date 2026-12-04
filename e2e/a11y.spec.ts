@@ -15,6 +15,18 @@ const privatePages = [
 ];
 
 async function expectAccessible(page: Page, path: string) {
+  // Scan the settled page: while the opening splash fades out and sections
+  // fade in, text is part-transparent and axe measures it mid-blend.
+  await expect(page.locator(".app-splash")).toHaveCount(0);
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== "running" ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   const serious = violations
     .filter(({ impact }) => impact === "serious" || impact === "critical")
