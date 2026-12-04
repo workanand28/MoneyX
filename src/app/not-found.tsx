@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center p-6 text-center">
@@ -7,9 +5,11 @@ export default function NotFound() {
       <p className="mt-3 text-muted-foreground">
         This page does not exist, or the link is incomplete.
       </p>
-      <Link className="mt-6 underline" href="/home">
+      {/* A plain link: next/link would load the signed-in app's code into
+          every page, since this page is part of each one. */}
+      <a className="mt-6 underline" href="/home">
         Go to your dashboard
-      </Link>
+      </a>
     </main>
   );
 }

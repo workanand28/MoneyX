@@ -55,6 +55,8 @@ export type PendingChange = {
   kind: "bill" | "contribution" | "edit";
   label: string;
   amountPaise: string | null;
+  /** The goal savings are for; null for bills. */
+  goalId: string | null;
   error: string | null;
 };
 
@@ -179,6 +181,7 @@ export async function listPendingChanges(
       kind: "bill" as const,
       label: bill.payload.merchant,
       amountPaise: bill.payload.totalPaise,
+      goalId: null,
       error: bill.error ?? null,
     })),
     ...contributions.map((contribution) => ({
@@ -186,6 +189,7 @@ export async function listPendingChanges(
       kind: "contribution" as const,
       label: "Goal contribution",
       amountPaise: contribution.amountPaise,
+      goalId: contribution.goalId,
       error: contribution.error ?? null,
     })),
     ...edits.map((edit) => ({
@@ -193,6 +197,7 @@ export async function listPendingChanges(
       kind: "edit" as const,
       label: edit.payload.merchant ?? "Bill edit",
       amountPaise: edit.payload.totalPaise ?? null,
+      goalId: null,
       error: edit.error ?? null,
     })),
   ];

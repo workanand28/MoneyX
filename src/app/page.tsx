@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   ArrowRight,
   Camera,
@@ -118,12 +117,15 @@ export default function Home() {
           <BrandMark />
           <span aria-hidden="true">MoneyX</span>
         </span>
-        <Link
+        {/* Plain links: next/link here loads the signed-in app's code, Clerk
+            included, on every visit and slows the first paint on phones. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- see above */}
+        <a
           className="pressable rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary"
           href="/sign-in"
         >
           Sign in
-        </Link>
+        </a>
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-5">
@@ -150,12 +152,13 @@ export default function Home() {
                 Open app
                 <ArrowRight aria-hidden="true" size={18} />
               </a>
-              <Link
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link, like Sign in */}
+              <a
                 className="pressable inline-flex h-13 items-center justify-center rounded-full px-6 font-semibold hover:bg-secondary"
                 href="/sign-up"
               >
                 Create an account
-              </Link>
+              </a>
             </div>
             <p className="mt-4 text-center text-sm text-muted-foreground sm:text-left">
               Works offline, installs like an app.

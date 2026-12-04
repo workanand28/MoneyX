@@ -150,6 +150,12 @@ test("a goal contribution made offline is added to the goal once", async ({
   await page.getByLabel("Contribution amount in rupees").fill("3000");
   await page.getByRole("button", { name: "Log savings" }).click();
   await expect(page.getByText(/saved offline/i)).toBeVisible();
+  // The card counts it straight away and says it is still to sync.
+  const card = page.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "PS5", exact: true }),
+  });
+  await expect(card.getByText("₹3,000 saved of ₹69,990")).toBeVisible();
+  await expect(card.getByText("₹3,000 waiting to sync")).toBeVisible();
 
   await context.setOffline(false);
   await expect
@@ -158,6 +164,8 @@ test("a goal contribution made offline is added to the goal once", async ({
       return goal.data.alreadySavedPaise;
     })
     .toBe("300000");
+  await expect(card.getByText("₹3,000 waiting to sync")).toBeHidden();
+  await expect(card.getByText("₹3,000 saved of ₹69,990")).toBeVisible();
   await page.reload();
   const summary = await (await page.request.get("/api/summary")).json();
   expect(summary.data.contributedPaise).toBe("300000");

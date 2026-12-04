@@ -106,4 +106,12 @@ test("savings tips come from repeat purchases", async ({ page }) => {
   await expect(tips.getByText("Skip 1 Campa a month")).toBeVisible();
   await expect(tips).toContainText("Saves about ₹40 a month.");
   await expect(tips).toContainText(/PS5 about \d+ (days?|weeks|months) sooner/);
+
+  // A tip for something that cannot be cut can be hidden, and brought back.
+  await tips.getByRole("button", { name: "Hide the tip about Campa" }).click();
+  await expect(page.getByText("Skip 1 Campa a month")).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Skip 1 Campa a month")).toBeHidden();
+  await page.getByRole("button", { name: "Show 1 hidden tip" }).click();
+  await expect(tips.getByText("Skip 1 Campa a month")).toBeVisible();
 });

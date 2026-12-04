@@ -53,6 +53,7 @@ export default async function GoalsPage() {
       },
       select: {
         sharePaise: true,
+        split: { select: { group: { select: { type: true } } } },
         bill: {
           select: {
             items: {
@@ -79,8 +80,9 @@ export default async function GoalsPage() {
   );
 
   const habits = findHabits(
-    shares.map(({ sharePaise, bill }) => ({
+    shares.map(({ sharePaise, split, bill }) => ({
       sharePaise,
+      household: split?.group.type === "flat",
       items: bill.items.map(({ name, amountPaise, category }) => ({
         name,
         amountPaise,

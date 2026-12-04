@@ -3,7 +3,13 @@
 import { Amount } from "@/components/amount";
 import { randomId } from "@/lib/random-id";
 
-import { useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Bike,
@@ -31,7 +37,15 @@ import { suggestSavingsTips } from "@/lib/planner/tips";
 import {
   enqueueContribution,
   registerBackgroundSync,
+  watchPendingChanges,
 } from "@/lib/bill-photo-db";
+import {
+  hiddenTipKey,
+  parseHiddenTips,
+  readHiddenTips,
+  subscribeHiddenTips,
+  writeHiddenTips,
+} from "@/lib/hidden-tips";
 import { refreshSessionToken } from "@/lib/session-token";
 import {
   plannerSimulationResponseSchema,
@@ -323,6 +337,34 @@ export function GoalsDashboard({
   const [celebratingGoalId, setCelebratingGoalId] = useState<string | null>(
     null,
   );
+  // Savings logged offline, by goal, until they reach the server.
+  const [queuedSavings, setQueuedSavings] = useState<
+    ReadonlyMap<string, bigint>
+  >(() => new Map());
+  useEffect(
+    () =>
+      watchPendingChanges(userId, (changes) => {
+        const byGoal = new Map<string, bigint>();
+        for (const { kind, goalId, amountPaise, error } of changes) {
+          if (kind !== "contribution" || !goalId || !amountPaise || error) {
+            continue;
+          }
+          byGoal.set(goalId, (byGoal.get(goalId) ?? 0n) + BigInt(amountPaise));
+        }
+        setQueuedSavings(byGoal);
+      }),
+    [userId],
+  );
+  /** Saved so far, counting savings still waiting to sync. */
+  const savedPaiseOf = (goal: GoalView) =>
+    BigInt(goal.alreadySavedPaise) + (queuedSavings.get(goal.id) ?? 0n);
+  const hiddenTips = parseHiddenTips(
+    useSyncExternalStore(
+      subscribeHiddenTips,
+      () => readHiddenTips(userId),
+      () => "[]",
+    ),
+  );
   const targetAmountRef = useRef<HTMLInputElement>(null);
   const plannableGoals = initialGoals.map(toPlannableGoal);
   const portfolio = allocateGoals({
@@ -352,18 +394,18 @@ export function GoalsDashboard({
   // Tips are for the first goal still being saved for, by priority.
   const focusGoal =
     initialGoals.find(
-      ({ alreadySavedPaise, targetPaise }) =>
-        BigInt(alreadySavedPaise) < BigInt(targetPaise),
+      (goal) => savedPaiseOf(goal) < BigInt(goal.targetPaise),
     ) ?? null;
   const savingsTips = focusGoal
     ? suggestSavingsTips({
-        habits: habits.map(({ name, times, totalPaise }) => ({
-          name,
-          times,
-          totalPaise: BigInt(totalPaise),
-        })),
-        remainingPaise:
-          BigInt(focusGoal.targetPaise) - BigInt(focusGoal.alreadySavedPaise),
+        habits: habits
+          .filter(({ name }) => !hiddenTips.includes(hiddenTipKey(name)))
+          .map(({ name, times, totalPaise }) => ({
+            name,
+            times,
+            totalPaise: BigInt(totalPaise),
+          })),
+        remainingPaise: BigInt(focusGoal.targetPaise) - savedPaiseOf(focusGoal),
         monthlySavingPaise: monthlySavingForGoal(
           toPlannableGoal(focusGoal),
           portfolio,
@@ -627,7 +669,7 @@ export function GoalsDashboard({
     amountPaise: bigint,
   ): Promise<boolean> {
     const targetPaise = BigInt(goal.targetPaise);
-    const savedPaise = BigInt(goal.alreadySavedPaise);
+    const savedPaise = savedPaiseOf(goal);
     const remainingPaise =
       targetPaise > savedPaise ? targetPaise - savedPaise : 0n;
     if (amountPaise > remainingPaise) {
@@ -645,7 +687,13 @@ export function GoalsDashboard({
     async function saveOffline() {
       await enqueueContribution(goal.id, payload, userId);
       await registerBackgroundSync();
-      setNotice("Contribution saved offline; sync is pending.");
+      setLastSaved(null);
+      if (savedPaise + amountPaise >= targetPaise) {
+        setCelebratingGoalId(goal.id);
+      }
+      setNotice(
+        `${formatRupees(amountPaise)} saved offline for ${goal.name}. It syncs when you are back online.`,
+      );
       return true;
     }
     try {
@@ -831,7 +879,8 @@ export function GoalsDashboard({
           <ul className="mt-4 space-y-4">
             {initialGoals.map((goal) => {
               const target = BigInt(goal.targetPaise);
-              const saved = BigInt(goal.alreadySavedPaise);
+              const saved = savedPaiseOf(goal);
+              const queuedPaise = queuedSavings.get(goal.id) ?? 0n;
               const remainingPaise = target > saved ? target - saved : 0n;
               const funded = remainingPaise === 0n;
               const plannableGoal = toPlannableGoal(goal);
@@ -919,6 +968,11 @@ export function GoalsDashboard({
                           />{" "}
                           saved of {formatRupees(target)}
                         </p>
+                        {queuedPaise > 0n ? (
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {formatRupees(queuedPaise)} waiting to sync
+                          </p>
+                        ) : null}
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           Priority {goal.priority} · {monthsLeft} months left
                         </p>
@@ -966,12 +1020,12 @@ export function GoalsDashboard({
 
                   <p
                     className={`mt-3 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
-                      goal.monthlyStatus === "behind"
+                      goal.monthlyStatus === "behind" && !funded
                         ? "bg-warm-soft text-warm-ink"
                         : "bg-wash text-ink"
                     }`}
                   >
-                    {goal.monthlyStatus === "done"
+                    {goal.monthlyStatus === "done" || funded
                       ? "Goal funded"
                       : goal.monthlyStatus === "behind"
                         ? `Behind by ${formatRupees(BigInt(goal.behindByPaise))} this cycle`
@@ -1591,7 +1645,15 @@ export function GoalsDashboard({
             ? `Small cuts to what you bought more than once in the last 30 days, and how much sooner they get you to ${focusGoal.name}.`
             : "Small cuts to what you buy often, and how much sooner they reach a goal."}
         </p>
-        <SavingsTips goalName={focusGoal?.name ?? null} tips={savingsTips} />
+        <SavingsTips
+          goalName={focusGoal?.name ?? null}
+          hiddenCount={hiddenTips.length}
+          onHide={(name) =>
+            writeHiddenTips(userId, [...hiddenTips, hiddenTipKey(name)])
+          }
+          onShowHidden={() => writeHiddenTips(userId, [])}
+          tips={savingsTips}
+        />
         {savingsGapPaise > 0n ? (
           <div className="mt-6">
             <h3 className="font-semibold">Catch up this cycle</h3>

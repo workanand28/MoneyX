@@ -3,6 +3,8 @@ import { normalizeExpenseName } from "../expense-suggestions";
 /** The user's share of one bill, with the items it was spent on. */
 export type BillPurchases = {
   sharePaise: bigint;
+  /** Split in a flat's group: running the home, not the user's alone to cut. */
+  household?: boolean;
   items: readonly {
     name: string;
     amountPaise: bigint;
@@ -34,10 +36,111 @@ export type SavingsTip = {
 };
 
 /** Spending a user cannot simply skip, so never suggested as a cut. */
-const ESSENTIAL_CATEGORIES = new Set(["bills", "health", "housing"]);
+const ESSENTIAL_CATEGORIES = new Set([
+  "bills",
+  "education",
+  "health",
+  "housing",
+  "insurance",
+  "medical",
+  "rent",
+  "utilities",
+]);
+/**
+ * Words that mark an item, or a category the user made, as a need: home,
+ * health, staple food and getting to work. Matched as whole words, so an item
+ * with no category, or in a custom one, is still recognised.
+ */
+const ESSENTIAL_WORDS = new Set([
+  // Home and bills.
+  "rent",
+  "kiraya",
+  "landlord",
+  "lease",
+  "maintenance",
+  "society",
+  "electricity",
+  "bijli",
+  "water",
+  "paani",
+  "gas",
+  "cylinder",
+  "lpg",
+  "internet",
+  "wifi",
+  "broadband",
+  "recharge",
+  "emi",
+  "loan",
+  "insurance",
+  "tax",
+  "fees",
+  "fee",
+  "school",
+  "tuition",
+  "college",
+  // Health.
+  "medicine",
+  "medicines",
+  "dawai",
+  "pharmacy",
+  "chemist",
+  "doctor",
+  "hospital",
+  "medical",
+  "clinic",
+  "tablet",
+  "tablets",
+  "syrup",
+  // Staple food and baby care.
+  "milk",
+  "doodh",
+  "atta",
+  "flour",
+  "rice",
+  "chawal",
+  "dal",
+  "daal",
+  "bread",
+  "egg",
+  "eggs",
+  "anda",
+  "sabzi",
+  "vegetable",
+  "vegetables",
+  "oil",
+  "salt",
+  "sugar",
+  "diaper",
+  "diapers",
+  // Getting to work.
+  "petrol",
+  "diesel",
+  "fuel",
+  "metro",
+  "bus",
+  "train",
+]);
 const PERIOD_DAYS = 30;
 /** Bought on at least this many bills in the period to count as a habit. */
 const MIN_TIMES = 2;
+
+function words(value: string) {
+  return value
+    .normalize("NFKC")
+    .toLocaleLowerCase("en-IN")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/** Whether an item is a need rather than a habit that could be cut. */
+export function isEssential(name: string, categoryName: string | null) {
+  const category = categoryName?.trim().toLowerCase() ?? "";
+  if (ESSENTIAL_CATEGORIES.has(category)) return true;
+  return [...words(name), ...words(category)].some((word) =>
+    ESSENTIAL_WORDS.has(word),
+  );
+}
 
 /**
  * Repeat purchases over the period, biggest spend first. Each bill's share is
@@ -50,14 +153,16 @@ export function findHabits(bills: readonly BillPurchases[]): Habit[] {
       (total, { amountPaise }) => total + (amountPaise > 0n ? amountPaise : 0n),
       0n,
     );
-    if (itemsPaise === 0n || bill.sharePaise <= 0n) continue;
+    if (itemsPaise === 0n || bill.sharePaise <= 0n || bill.household) {
+      continue;
+    }
     const seen = new Set<string>();
     for (const item of bill.items) {
       const key = normalizeExpenseName(item.name);
       if (
         !key ||
         item.amountPaise <= 0n ||
-        ESSENTIAL_CATEGORIES.has(item.categoryName?.trim().toLowerCase() ?? "")
+        isEssential(item.name, item.categoryName)
       ) {
         continue;
       }

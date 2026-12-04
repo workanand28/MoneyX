@@ -57,6 +57,39 @@ describe("findHabits", () => {
     ).toEqual([]);
   });
 
+  it("never suggests cutting needs, whatever their category", () => {
+    expect(
+      findHabits([
+        bill("Rent June", 1500000n, null),
+        bill("Rent July", 1500000n, null),
+        bill("Amul Milk 500ml", 3000n, "Groceries"),
+        bill("amul milk 500ml", 3000n, "Groceries"),
+        bill("Crocin tablets", 4000n, "My stuff"),
+        bill("Crocin tablets", 4000n, "My stuff"),
+        bill("Cook", 300000n, "Utilities"),
+        bill("Cook", 300000n, "Utilities"),
+        bill("Pens", 2000n, "School supplies"),
+        bill("Pens", 2000n, "School supplies"),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("still suggests treats that only sound like a need", () => {
+    expect(
+      findHabits([bill("Milkshake", 12000n), bill("Milkshake", 12000n)]).map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["Milkshake"]);
+  });
+
+  it("leaves out what a flat splits to run the home", () => {
+    const flatBill: BillPurchases = {
+      ...bill("Dishwash liquid", 18000n, "Groceries", 6000n),
+      household: true,
+    };
+    expect(findHabits([flatBill, flatBill])).toEqual([]);
+  });
+
   it("counts an item once per bill", () => {
     const twice: BillPurchases = {
       sharePaise: 200n,
