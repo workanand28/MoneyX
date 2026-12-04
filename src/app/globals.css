@@ -433,6 +433,11 @@ input[type="range"] {
   animation: moneyx-pulse 1.4s ease-in-out infinite;
 }
 
+/* The opening splash already played in this tab: see the root layout. */
+html[data-splash-seen] .app-splash {
+  display: none;
+}
+
 /* Every primary action is a pill with weight. */
 :is(button, a, label).bg-primary {
   border-radius: 999px;

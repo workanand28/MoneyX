@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 import { PwaProvider } from "@/components/pwa-provider";
+import { SPLASH_SEEN_ATTRIBUTE, SPLASH_SEEN_KEY } from "@/lib/splash";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -50,6 +51,10 @@ export const viewport: Viewport = {
 // falls back to the OS preference, so dark mode never flashes on load.
 const themeInitScript = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d)}catch(e){}})()`;
 
+// Also before first paint: a reload in a tab that already showed the opening
+// splash hides it at once, rather than flashing it until hydration.
+const splashInitScript = `(function(){try{if(sessionStorage.getItem(${JSON.stringify(SPLASH_SEEN_KEY)}))document.documentElement.setAttribute(${JSON.stringify(SPLASH_SEEN_ATTRIBUTE)},"")}catch(e){}})()`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
@@ -58,7 +63,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: themeInitScript + ";" + splashInitScript,
+          }}
+        />
       </head>
       <body className="min-h-full flex flex-col">
         <PwaProvider disable={process.env.NODE_ENV !== "production"}>
