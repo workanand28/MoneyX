@@ -27,7 +27,11 @@ test("PS5 suggestions rank the FD ladder and explain the ineligible T-bill", asy
 
   const tBill = cards.filter({ hasText: "182-day Treasury bill" });
   await expect(tBill).toContainText("Not eligible");
-  await expect(tBill).toContainText("Needs at least 182 days");
+  // Six months is 181 to 184 days depending on today's date, so the T-bill
+  // fails either its 182-day term or its minimum amount; both are explained.
+  await expect(tBill).toContainText(
+    /Needs at least 182 days|Needs ₹25,000; you'll have/,
+  );
 
   const cardCount = await cards.count();
   for (let index = 0; index < cardCount; index += 1) {

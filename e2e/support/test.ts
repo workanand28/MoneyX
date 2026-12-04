@@ -25,7 +25,11 @@ function makeGotoReady(page: Page) {
       response = await goto(url, options);
     } catch (cause) {
       // Firefox and WebKit drop a navigation that overlaps a router refresh.
-      if (!/NS_BINDING_ABORTED|Cannot find web frame/.test(String(cause))) {
+      if (
+        !/NS_BINDING_ABORTED|Cannot find web frame|interrupted by another navigation/.test(
+          String(cause),
+        )
+      ) {
         throw cause;
       }
       response = await goto(url, options);

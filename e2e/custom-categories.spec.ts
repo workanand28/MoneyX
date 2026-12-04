@@ -12,6 +12,7 @@ test("what was it for suggests past and everyday expenses as you type", async ({
   const suggestions = form.getByRole("listbox", {
     name: "Suggestions for What was it for?",
   });
+  const saved = page.getByRole("region", { name: "Saved bills" });
 
   await name.fill("Chicken biryani");
   await form.getByLabel("Amount (₹)").fill("220");
@@ -30,9 +31,10 @@ test("what was it for suggests past and everyday expenses as you type", async ({
   await expect(name).toHaveValue("Chicken biryani");
   await expect(suggestions).toHaveCount(0);
   // Enter picked the suggestion; it did not save a second expense.
-  await expect(form.getByRole("status")).toHaveText(
-    "Chicken biryani · ₹220 added.",
-  );
+  await expect(form.getByRole("status")).toHaveCount(0);
+  await expect(
+    saved.getByRole("heading", { name: "Chicken biryani" }),
+  ).toHaveCount(1);
 
   // A typo still finds it.
   await name.fill("petrl");
@@ -62,8 +64,10 @@ test("a user makes a category of their own, files an expense, and deletes it", a
   await form.getByLabel("Amount (₹)").fill("650");
   await form.getByRole("button", { name: "Save expense" }).click();
   const saved = page.getByRole("region", { name: "Saved bills" });
-  await expect(saved.getByRole("heading", { name: "Dog food" })).toBeVisible();
-  await expect(saved.getByText("Pet care")).toBeVisible();
+  // The bills of this cycle, not the list's own category filter.
+  const cycle = saved.getByRole("region", { name: /^Cycle / });
+  await expect(cycle.getByRole("heading", { name: "Dog food" })).toBeVisible();
+  await expect(cycle.getByText("Pet care")).toBeVisible();
 
   // Named like the category, a new item is filed under it on its own.
   await form
@@ -76,7 +80,8 @@ test("a user makes a category of their own, files an expense, and deletes it", a
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Delete Pet care category" }).click();
   await expect(page.getByText("Pet care deleted.")).toBeVisible();
-  await expect(saved.getByText("Pet care")).toHaveCount(0);
+  await expect(cycle.getByText("Pet care")).toHaveCount(0);
+  await expect(saved.getByRole("option", { name: "Pet care" })).toHaveCount(0);
   await expect(category.locator("option", { hasText: "Pet care" })).toHaveCount(
     0,
   );
