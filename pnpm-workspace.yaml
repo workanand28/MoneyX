@@ -12,3 +12,6 @@ allowBuilds:
 overrides:
   "@prisma/config>effect": ^3.22.1
   "@prisma/config>deepmerge-ts": ^8.0.0
+  # Windows command and argument injection (GHSA-ghv9-86vm-4v8m,
+  # GHSA-m6qr-m48x-3xhh), reached through shadcn's execa.
+  cross-spawn: ^7.1.0
