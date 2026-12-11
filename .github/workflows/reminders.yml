@@ -14,14 +14,12 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          missing=0
-          for name in APP_URL CRON_SECRET; do
-            if [ -z "${!name}" ]; then
-              echo "::error title=Missing secret::Add the $name secret under Settings > Secrets and variables > Actions."
-              missing=1
-            fi
-          done
-          [ "$missing" -eq 0 ] || exit 1
+          # Until both secrets are set, skip without failing, so GitHub does not
+          # email a failure every day. A wrong secret still fails the run.
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::warning title=Reminders skipped::Add the APP_URL and CRON_SECRET secrets under Settings > Secrets and variables > Actions to send reminders."
+            exit 0
+          fi
           curl --fail-with-body --silent --show-error \
             --request POST \
             --header "Authorization: Bearer $CRON_SECRET" \
