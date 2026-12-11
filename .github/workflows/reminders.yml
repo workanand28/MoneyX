@@ -14,9 +14,15 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          test -n "$APP_URL"
-          test -n "$CRON_SECRET"
+          missing=0
+          for name in APP_URL CRON_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error title=Missing secret::Add the $name secret under Settings > Secrets and variables > Actions."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
           curl --fail-with-body --silent --show-error \
             --request POST \
             --header "Authorization: Bearer $CRON_SECRET" \
-            "$APP_URL/api/cron/reminders"
+            "${APP_URL%/}/api/cron/reminders"
